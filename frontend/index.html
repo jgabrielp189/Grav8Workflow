@@ -3,7 +3,18 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="theme-color" content="#173e39" />
+    <meta name="theme-color" content="#102747" />
+    <link rel="icon" type="image/svg+xml" href="/brand/grav8-symbol.svg" />
+    <script>
+      // Aplica o tema antes da renderização para evitar um flash de cor incorreta.
+      try {
+        const saved = localStorage.getItem("grav8workflow-theme");
+        document.documentElement.dataset.theme =
+          saved === "light" ? "light" : "dark";
+      } catch {
+        document.documentElement.dataset.theme = "dark";
+      }
+    </script>
     <title>Grav8Workflow</title>
   </head>
   <body>

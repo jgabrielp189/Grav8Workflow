@@ -1,11 +1,13 @@
 ﻿
 Microsoft Visual Studio Solution File, Format Version 12.00
-# Visual Studio Version 17
-VisualStudioVersion = 17.0.31903.59
+# Visual Studio Version 18
+VisualStudioVersion = 18.12.12405.243 stable
 MinimumVisualStudioVersion = 10.0.40219.1
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "src", "src", "{827E0CD3-B72D-47B6-A68D-7590B98EB39B}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Grav8Workflow", "src\Grav8Workflow\Grav8Workflow.csproj", "{748935B5-9CA1-4164-9679-527449855C20}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Grav8Workflow.PersistenceChecks", "tests\Grav8Workflow.PersistenceChecks\Grav8Workflow.PersistenceChecks.csproj", "{BF924497-7587-4BEB-B3F0-A49915128663}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
@@ -29,6 +31,18 @@ Global
 		{748935B5-9CA1-4164-9679-527449855C20}.Release|x64.Build.0 = Release|Any CPU
 		{748935B5-9CA1-4164-9679-527449855C20}.Release|x86.ActiveCfg = Release|Any CPU
 		{748935B5-9CA1-4164-9679-527449855C20}.Release|x86.Build.0 = Release|Any CPU
+		{BF924497-7587-4BEB-B3F0-A49915128663}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{BF924497-7587-4BEB-B3F0-A49915128663}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{BF924497-7587-4BEB-B3F0-A49915128663}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{BF924497-7587-4BEB-B3F0-A49915128663}.Debug|x64.Build.0 = Debug|Any CPU
+		{BF924497-7587-4BEB-B3F0-A49915128663}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{BF924497-7587-4BEB-B3F0-A49915128663}.Debug|x86.Build.0 = Debug|Any CPU
+		{BF924497-7587-4BEB-B3F0-A49915128663}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{BF924497-7587-4BEB-B3F0-A49915128663}.Release|Any CPU.Build.0 = Release|Any CPU
+		{BF924497-7587-4BEB-B3F0-A49915128663}.Release|x64.ActiveCfg = Release|Any CPU
+		{BF924497-7587-4BEB-B3F0-A49915128663}.Release|x64.Build.0 = Release|Any CPU
+		{BF924497-7587-4BEB-B3F0-A49915128663}.Release|x86.ActiveCfg = Release|Any CPU
+		{BF924497-7587-4BEB-B3F0-A49915128663}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
