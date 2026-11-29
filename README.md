@@ -25,7 +25,7 @@ Os módulos possuem documentação de responsabilidade. A persistência inicial 
 
 ## Pré-requisitos e versões
 
-- .NET / ASP.NET Core 10 LTS (`net10.0`), EF Core SQL Server, Design e ASP.NET Core SpaProxy **10.0.15**.
+- .NET / ASP.NET Core 10 LTS (`net10.0`), EF Core SQL Server, Design, Identity EF e ASP.NET Core SpaProxy **10.0.15**. MailKit **5.0.0** para SMTP com TLS.
 - SDK mínimo **10.0.100**; `global.json` permite SDKs estáveis posteriores. Verificado com **11.0.100** e runtime **10.0.15**.
 - Node.js **24 LTS**, verificado com **24.22.3**; npm verificado com **12.2.3**.
 - React e React DOM **19.3.1**; TypeScript **7.0.2**; Vite **8.4.0**; plugin React **6.3.0**.
@@ -58,26 +58,39 @@ npm run dev
 
 Abra [a interface local](http://127.0.0.1:5173). O Vite encaminha `/api` para `http://localhost:5080`, sem CORS adicional. Sua porta está fixa; se necessário, altere o proxy junto com `launchSettings.json`. Para testar em outro dispositivo, exponha o Vite com `npm run dev -- --host 0.0.0.0` apenas em uma rede de desenvolvimento confiável e use o IP do computador; a API continua acessível pelo proxy.
 
-### Preparar o acesso local aos chamados
+### Preparar banco e autenticação
 
-Na raiz, execute uma vez (SQL Server Express e `sqlcmd` necessários):
+Execute `./scripts/Initialize-Development.ps1` para configurar a conexão integrada e aplicar migrations. O acesso automático de desenvolvimento foi removido. Agora é necessário autenticar com login e senha.
 
-```powershell
-./scripts/Initialize-Development.ps1
-```
+Os administradores iniciais **Joao** e **Ramon** foram provisionados nesta máquina por User Secrets, sem senhas no repositório. O provisionamento cria somente contas inexistentes e não redefine dados ou senhas em reinicializações. Para configurar outra máquina ou hospedagem, consulte [Identidade e e-mail](docs/IDENTIDADE.md).
 
-O script aplica migrations, prepara a área **Geral**, um cadastro local vinculado ao nome do usuário do Windows e sua permissão de consulta/criação, e salva o identificador em user secrets. Não cria chamados de exemplo. Nesta máquina já foi executado; basta reiniciar a API no Visual Studio e abrir **Chamados**.
-
-Enquanto o login definitivo não existe, o acesso local usa esse identificador exclusivamente em **Development**, em conexões loopback, sem aceitar usuário informado pelo navegador. Todos os navegadores locais usam essa mesma identidade de desenvolvimento; isso não é login multiusuário. Em Staging/Production esse mecanismo não autentica e os endpoints de chamados retornam 401 até existir um provedor de autenticação real. Não publique essa ponte de desenvolvimento. O proxy Vite padrão deve ficar restrito ao computador local; não use o comando `--host 0.0.0.0` para disponibilizar chamados pela rede com essa identidade. As origens autorizadas para a ponte estão em `DevelopmentAccess:AllowedOrigins`.
+Administradores acessam **Usuários** para cadastrar, editar, ativar/inativar e definir o perfil administrativo. Usuários comuns têm as três opções gerais. As regras são verificadas pela API. O cadastro anterior foi preservado com um login técnico; um administrador pode definir seu login e senha, mantendo o ID e o histórico.
 
 ### Listar, buscar e criar chamados
 
 - A aba Chamados lista todos os status das áreas em que o usuário possui permissão de consulta, mais recentes primeiro, em páginas de 50 registros.
 - Busca por número (também com `#`), título, descrição, área ou responsável, até 200 caracteres. Limpar a busca volta à listagem geral.
+- A busca consulta conforme você digita, sem Enter. Ao abrir Chamados a consulta é automática. Consultas têm limite de espera de 8 segundos, com mensagem e nova tentativa caso a API não responda.
 - Novo chamado abre formulário com título, descrição, área, prioridade e responsável opcional. Número e status inicial Aberto são determinados no backend. Criação e histórico são confirmados na mesma transação.
-- API protegida: `GET /api/chamados?busca=texto&pagina=1`, `GET /api/chamados/opcoes` e `POST /api/chamados`.
-- `MembrosAreas` separa permissões de consulta/criação por área. Sem vínculo não há acesso. Responsável deve estar ativo e ter acesso à área. A gestão dessas permissões pela interface ainda não está implementada.
-- A interface mostra carregamento, vazio, nenhum resultado, erro e sucesso real. SQL indisponível retorna 503; falta de identidade retorna 401; criação em área sem acesso retorna 403. Fotos e vídeos ainda não são enviados pelo formulário.
+- A lista exibe somente número e título. Selecione um chamado para carregar descrição completa, área, status, prioridade, responsável, criador, datas, anexos, comentários e histórico. Voltar preserva busca e página. Anexos são carregados automaticamente nos detalhes.
+- API protegida: `GET /api/chamados/{id}` (detalhes), `GET /api/chamados?busca=texto&pagina=1` (resumos), `GET /api/chamados/opcoes` e `POST /api/chamados`.
+- `MembrosAreas` separa permissões de consulta/criação por área. Administradores ativos acessam as áreas ativas. Usuários comuns precisam de vínculo. Novos cadastros recebem acesso à área Geral. Responsável deve estar ativo e ter acesso à área. A gestão dessas permissões pela interface ainda não está implementada.
+- A interface mostra carregamento, vazio, nenhum resultado, erro e sucesso real. SQL indisponível retorna 503; falta de identidade retorna 401; criação em área sem acesso retorna 403.
+
+### Anexos e compressão
+
+Novo chamado aceita fotos, vídeos e documentos. Os anexos também podem ser enviados pelo bloco Anexos de um chamado existente, com permissão de criação na área. Há progresso por arquivo, confirmação real e reenvio de falhas sem duplicar o chamado ou anexo. O Helper explica o uso.
+
+- Até 5 arquivos selecionados por vez na interface; a API processa um arquivo por requisição.
+- Fotos JPG/JPEG, PNG, WebP e GIF: até 10 MB. Vídeos MP4 e WebM: até 50 MB. Documentos PDF, TXT/CSV UTF-8, DOCX, XLSX, PPTX e ZIP: até 20 MB.
+- Compressão GZip sem perda, usando .NET, mantendo a versão comprimida somente se for menor. Sem alterar dimensões, qualidade, formato ou conteúdo do original. Vídeos/fotos/ZIP já comprimidos podem economizar pouco ou nada.
+- O SQL Server guarda metadados, tamanho original/armazenado, compressão, hash e chave de envio. Os bytes ficam em diretório privado; o download descomprime automaticamente e preserva nome e conteúdo.
+- `Anexos:DiretorioPrivado` configura o diretório, com caminhos distintos por ambiente. Em desenvolvimento: `src/Grav8Workflow/private-storage/anexos`. Na publicação, defina `Anexos__DiretorioPrivado` para armazenamento persistente fora de `wwwroot` e preserve-o junto com o banco nos backups. Nunca publique esse diretório como estático.
+- Prévia de fotos e vídeos autorizada, com Range para avançar nos vídeos. Documentos são baixados como arquivo. Reprodução depende do codec suportado pelo navegador; em incompatibilidade, a interface oferece download.
+- Tipos são validados por extensão e assinatura (além do contêiner ZIP/Office e UTF-8 em textos); nome do cliente não determina caminho físico. Conteúdo de documentos/ZIP não é extraído nem executado. Isso não constitui análise antimalware; integração com scanner e política de retenção dependem da infraestrutura futura.
+- Limpeza horária remove arquivos sem referência e temporários com mais de 24 horas, preservando arquivos registrados. Se o banco falhar, a limpeza é adiada. Arquivos órfãos de uma queda podem permanecer até a reconciliação.
+
+Endpoints autorizados: `GET /api/chamados/{id}/anexos`, `POST /api/chamados/{id}/anexos`, `GET /api/chamados/{id}/anexos/{anexoId}/download` e `/conteudo` (só fotos/vídeos). Upload multipart exige `envioId` GUID, um arquivo e cabeçalho `X-CSRF-TOKEN`; o token/cookie é obtido em `GET /api/chamados/anexos/token`. Repetir o mesmo envio retorna o anexo já confirmado. Corpo máximo do multipart: 52 MB. Novos limites são decisões iniciais documentadas e podem ser ajustados em próxima tarefa.
 
 O SQL Server é opcional para iniciar a API, mas obrigatório para persistir chamados. O banco `Grav8Workflow_Development` foi criado na instância local `.\SQLEXPRESS`, com autenticação integrada e nenhuma senha no repositório. Para criar ou atualizar o banco em outra máquina:
 
@@ -117,6 +130,6 @@ dotnet Grav8Workflow.dll
 
 ## Escopo e pendências
 
-A interface possui navegação, temas claro/escuro e listagem, busca e criação de chamados com persistência real. A interface inicial e os endpoints de saúde são públicos; dados de chamados exigem identidade e permissão por área. O histórico de criação é registrado automaticamente. Login definitivo, gestão de usuários/permissões, edição/exclusão, comentários pela API/interface, consulta do histórico, uploads e Kanban interativo permanecem pendentes.
+A interface possui navegação, temas claro/escuro, listagem, busca e criação de chamados e uploads/downloads privados com compressão sem perda. A tela de login e os endpoints de saúde são públicos; páginas internas e dados de chamados exigem identidade e permissão por área. O histórico de criação é registrado automaticamente. Gestão detalhada de permissões por área, edição/exclusão de chamados, comentários pela API/interface, Kanban interativo permanecem pendentes.
 
 Continuam pendentes: matriz de permissões, relação coluna/status, limites e retenção dos anexos, infraestrutura e necessidade de acesso externo. A numeração única concorrente já está garantida por sequência e índice único no SQL Server; ordenação de cards e operações transacionais de negócio serão implementadas com os respectivos módulos. Consulte [as verificações realizadas](docs/VALIDACAO.md).

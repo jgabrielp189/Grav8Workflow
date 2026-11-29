@@ -9,6 +9,7 @@ using Microsoft.EntityFrameworkCore.Storage;
 
 // Verificações de integração contra o SQL Server real, sem frameworks adicionais.
 // Todos os registros são revertidos; sequências, por definição, podem ter lacunas.
+await VerificacoesAnexos.Executar();
 await using var db = CreateContext();
 if (db.Database.GetDbConnection().Database != "Grav8Workflow_Development")
     throw new InvalidOperationException("Estas verificações só podem usar Grav8Workflow_Development.");

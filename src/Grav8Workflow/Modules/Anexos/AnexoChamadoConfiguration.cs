@@ -14,7 +14,9 @@ public sealed class AnexoChamadoConfiguration : IEntityTypeConfiguration<AnexoCh
             table.HasCheckConstraint("CK_AnexosChamados_Tamanho", "[TamanhoBytes] > 0");
             table.HasCheckConstraint("CK_AnexosChamados_Nome", "LEN(LTRIM(RTRIM([NomeOriginal]))) > 0");
             table.HasCheckConstraint("CK_AnexosChamados_Chave", "LEN(LTRIM(RTRIM([ChaveArmazenamento]))) > 0");
-            table.HasCheckConstraint("CK_AnexosChamados_Tipo", "([Tipo] = 1 AND [ContentType] LIKE 'image/%') OR ([Tipo] = 2 AND [ContentType] LIKE 'video/%')");
+            table.HasCheckConstraint("CK_AnexosChamados_Tipo", "([Tipo] = 1 AND [ContentType] LIKE 'image/%') OR ([Tipo] = 2 AND [ContentType] LIKE 'video/%') OR ([Tipo] = 3 AND ([ContentType] LIKE 'application/%' OR [ContentType] LIKE 'text/%'))");
+            table.HasCheckConstraint("CK_AnexosChamados_Compressao", "[Compressao] IN (0, 1)");
+            table.HasCheckConstraint("CK_AnexosChamados_TamanhoOriginal", "[TamanhoOriginalBytes] IS NULL OR [TamanhoOriginalBytes] >= [TamanhoBytes]");
             table.HasCheckConstraint("CK_AnexosChamados_Estado", "[Estado] IN (1, 2, 3)");
             table.HasCheckConstraint("CK_AnexosChamados_Disponibilidade", "([Estado] = 2 AND [DisponivelEm] IS NOT NULL AND [DisponivelEm] >= [CriadoEm]) OR ([Estado] <> 2 AND [DisponivelEm] IS NULL)");
         });
@@ -24,6 +26,8 @@ public sealed class AnexoChamadoConfiguration : IEntityTypeConfiguration<AnexoCh
         entity.Property(x => x.ChaveArmazenamento).HasMaxLength(200).IsRequired();
         entity.HasIndex(x => x.ChaveArmazenamento).IsUnique();
         entity.Property(x => x.ContentType).HasMaxLength(100).IsRequired();
+        entity.Property(x => x.Sha256).HasMaxLength(64).IsUnicode(false);
+        entity.HasIndex(x => new { x.ChamadoId, x.EnviadoPorId, x.EnvioId }).IsUnique().HasFilter("[EnvioId] IS NOT NULL");
         entity.Property(x => x.Estado).HasDefaultValue(EstadoAnexo.Pendente).HasSentinel(EstadoAnexo.Pendente);
         entity.Property(x => x.CriadoEm).HasDefaultValueSql("SYSUTCDATETIME()");
         entity.Property(x => x.Versao).IsRowVersion();

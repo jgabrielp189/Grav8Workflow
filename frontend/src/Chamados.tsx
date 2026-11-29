@@ -1,15 +1,12 @@
 import { useEffect, useRef, useState } from "react";
+import { request } from "./api";
+import { DetalhesChamado } from "./DetalhesChamado";
+import { SeletorAnexos, enviarPendentes, type EnvioAnexo } from "./Anexos";
 
 type Chamado = {
   id: string;
   numero: number;
   titulo: string;
-  descricao: string;
-  status: number;
-  prioridade: number;
-  criadoEm: string;
-  area: string;
-  responsavel: string | null;
 };
 type Lista = {
   itens: Chamado[];
@@ -21,39 +18,7 @@ type Opcoes = {
   areas: { id: string; nome: string }[];
   responsaveis: { id: string; nome: string; areaTrabalhoId: string }[];
 };
-const status = ["", "Aberto", "Em andamento", "Resolvido", "Cancelado"];
 const prioridades = ["", "Baixa", "Normal", "Alta", "Urgente"];
-
-async function request<T>(url: string, options?: RequestInit): Promise<T> {
-  let response: Response;
-  try {
-    response = await fetch(url, options);
-  } catch (error) {
-    if (options?.signal?.aborted) throw error;
-    throw new Error(
-      "Não foi possível conectar à API. Verifique a conexão. Se estava criando um chamado, consulte a lista antes de reenviar.",
-    );
-  }
-  const body = await response.json().catch(() => null);
-  if (!response.ok) {
-    const fields = body?.errors
-      ? Object.values(body.errors).flat().join(" ")
-      : "";
-    throw new Error(
-      fields ||
-        body?.detail ||
-        body?.title ||
-        (response.status === 403
-          ? "Você não tem permissão para esta operação."
-          : "Não foi possível concluir a operação. Tente novamente."),
-    );
-  }
-  if (!body)
-    throw new Error(
-      "Resposta inválida da API. Verifique se o backend está atualizado.",
-    );
-  return body as T;
-}
 
 export function Chamados() {
   const [busca, setBusca] = useState("");
@@ -64,16 +29,10 @@ export function Chamados() {
   const [refresh, setRefresh] = useState(0);
   const [message, setMessage] = useState("");
   const [novo, setNovo] = useState(false);
+  const [selecionado, setSelecionado] = useState<string | null>(null);
   const newButton = useRef<HTMLButtonElement>(null);
   const busy = loading || busca.trim() !== filtro.busca;
 
-  useEffect(() => {
-    const timer = window.setTimeout(
-      () => setFiltro({ busca: busca.trim(), pagina: 1 }),
-      300,
-    );
-    return () => window.clearTimeout(timer);
-  }, [busca]);
   useEffect(() => {
     const controller = new AbortController();
     let active = true;
@@ -99,12 +58,28 @@ export function Chamados() {
       active = false;
       controller.abort();
     };
-  }, [filtro, refresh]);
+  }, [filtro.busca, filtro.pagina, refresh]);
 
+  const pesquisar = (value: string) => {
+    setBusca(value);
+    setFiltro({ busca: value.trim(), pagina: 1 });
+  };
   const fechar = () => {
     setNovo(false);
     window.requestAnimationFrame(() => newButton.current?.focus());
   };
+  if (selecionado)
+    return (
+      <DetalhesChamado
+        id={selecionado}
+        onVoltar={() => {
+          setSelecionado(null);
+          window.requestAnimationFrame(() =>
+            document.getElementById(`chamado-${selecionado}`)?.focus(),
+          );
+        }}
+      />
+    );
   return (
     <section aria-label="Lista de chamados" className="tickets">
       <div className="tickets-toolbar">
@@ -127,7 +102,7 @@ export function Chamados() {
               placeholder="Número, título, descrição, área ou responsável"
               maxLength={200}
               value={busca}
-              onChange={(event) => setBusca(event.target.value)}
+              onChange={(event) => pesquisar(event.target.value)}
             />
           </div>
         </div>
@@ -170,41 +145,17 @@ export function Chamados() {
         <>
           <div className="ticket-list">
             {lista.itens.map((chamado) => (
-              <article className="ticket-card" key={chamado.id}>
-                <div className="ticket-heading">
-                  <span className="ticket-number">#{chamado.numero}</span>
-                  <span className={`ticket-status status-${chamado.status}`}>
-                    {status[chamado.status]}
-                  </span>
-                </div>
-                <h2>{chamado.titulo}</h2>
-                <p className="ticket-description">{chamado.descricao}</p>
-                <dl>
-                  <div>
-                    <dt>Área</dt>
-                    <dd>{chamado.area}</dd>
-                  </div>
-                  <div>
-                    <dt>Responsável</dt>
-                    <dd>{chamado.responsavel || "Não atribuído"}</dd>
-                  </div>
-                  <div>
-                    <dt>Prioridade</dt>
-                    <dd>{prioridades[chamado.prioridade]}</dd>
-                  </div>
-                  <div>
-                    <dt>Criado em</dt>
-                    <dd>
-                      <time dateTime={chamado.criadoEm}>
-                        {new Date(chamado.criadoEm).toLocaleString("pt-BR", {
-                          dateStyle: "short",
-                          timeStyle: "short",
-                        })}
-                      </time>
-                    </dd>
-                  </div>
-                </dl>
-              </article>
+              <button
+                className="ticket-row"
+                key={chamado.id}
+                id={`chamado-${chamado.id}`}
+                onClick={() => {
+                  setSelecionado(chamado.id);
+                }}
+              >
+                <span className="ticket-number">#{chamado.numero}</span>
+                <span className="ticket-row-title">{chamado.titulo}</span>
+              </button>
             ))}
           </div>
           <nav className="pagination" aria-label="Páginas de chamados">
@@ -243,19 +194,19 @@ export function Chamados() {
               : "Os chamados das suas áreas aparecerão aqui. Use Novo chamado para registrar o primeiro."}
           </p>
           {filtro.busca && (
-            <button onClick={() => setBusca("")}>Limpar busca</button>
+            <button onClick={() => pesquisar("")}>Limpar busca</button>
           )}
         </div>
       )}
       {novo && (
         <NovoChamado
           onClose={fechar}
-          onCreated={(numero) => {
+          onCreated={(numero, aviso) => {
             fechar();
             setBusca("");
             setFiltro({ busca: "", pagina: 1 });
             setRefresh((value) => value + 1);
-            setMessage(`Chamado #${numero} criado com sucesso.`);
+            setMessage(aviso ?? `Chamado #${numero} criado com sucesso.`);
           }}
         />
       )}
@@ -268,7 +219,7 @@ function NovoChamado({
   onCreated,
 }: {
   onClose: () => void;
-  onCreated: (numero: number) => void;
+  onCreated: (numero: number, aviso?: string) => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [opcoes, setOpcoes] = useState<Opcoes | null>(null);
@@ -277,6 +228,23 @@ function NovoChamado({
   const [error, setError] = useState("");
   const [sending, setSending] = useState(false);
   const [retry, setRetry] = useState(0);
+  const [envios, setEnvios] = useState<EnvioAnexo[]>([]);
+  const [salvo, setSalvo] = useState<{ id: string; numero: number } | null>(
+    null,
+  );
+  const concluir = () => {
+    if (!salvo) {
+      onClose();
+      return;
+    }
+    const pendentes = envios.filter((e) => e.status !== "concluido").length;
+    onCreated(
+      salvo.numero,
+      pendentes
+        ? `Chamado #${salvo.numero} salvo. ${pendentes} anexo(s) não foram enviados; você pode enviá-los nos detalhes do chamado.`
+        : undefined,
+    );
+  };
   useEffect(() => {
     dialog.current?.showModal();
     const previousOverflow = document.body.style.overflow;
@@ -312,7 +280,7 @@ function NovoChamado({
       aria-labelledby="novo-title"
       onCancel={(event) => {
         event.preventDefault();
-        if (!sending) onClose();
+        if (!sending) concluir();
       }}
     >
       <div className="dialog-heading">
@@ -321,7 +289,7 @@ function NovoChamado({
           type="button"
           aria-label="Fechar formulário"
           disabled={sending}
-          onClick={onClose}
+          onClick={concluir}
         >
           ×
         </button>
@@ -334,18 +302,39 @@ function NovoChamado({
           setSending(true);
           setError("");
           try {
-            const result = await request<{ numero: number }>("/api/chamados", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                titulo: form.get("titulo"),
-                descricao: form.get("descricao"),
-                areaTrabalhoId: area,
-                prioridade: Number(form.get("prioridade")),
-                responsavelId: responsavel || null,
-              }),
-            });
-            onCreated(result.numero);
+            let result = salvo;
+            if (!result) {
+              result = await request<{ id: string; numero: number }>(
+                "/api/chamados",
+                {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({
+                    titulo: form.get("titulo"),
+                    descricao: form.get("descricao"),
+                    areaTrabalhoId: area,
+                    prioridade: Number(form.get("prioridade")),
+                    responsavelId: responsavel || null,
+                  }),
+                },
+              );
+              setSalvo(result);
+            }
+            const failures = await enviarPendentes(
+              result.id,
+              envios,
+              (update) =>
+                setEnvios((previous) =>
+                  previous.map((e) =>
+                    e.id === update.id ? { ...e, ...update } : e,
+                  ),
+                ),
+            );
+            if (failures > 0) {
+              setError(
+                `Chamado #${result.numero} já está salvo. ${failures} anexo(s) falharam. Reenvie os anexos ou conclua para tentar depois nos detalhes do chamado.`,
+              );
+            } else onCreated(result.numero);
           } catch (error) {
             setError(
               error instanceof Error
@@ -382,7 +371,13 @@ function NovoChamado({
           </p>
         ) : (
           <>
-            <fieldset disabled={sending}>
+            {salvo && (
+              <p role="status" className="success-message">
+                Chamado #{salvo.numero} já salvo. Falta concluir o envio dos
+                anexos.
+              </p>
+            )}
+            <fieldset disabled={sending || salvo !== null}>
               <label htmlFor="titulo">Título</label>
               <input
                 id="titulo"
@@ -445,22 +440,32 @@ function NovoChamado({
                   ))}
               </select>
             </fieldset>
+            <SeletorAnexos
+              envios={envios}
+              onChange={setEnvios}
+              disabled={sending}
+            />
             <p className="form-note">
-              O número é gerado ao salvar. Status inicial: Aberto. Envio de
-              fotos e vídeos ainda não disponível.
+              O número é gerado ao salvar. Status inicial: Aberto. Anexos são
+              enviados após a criação; falhas podem ser reenviadas sem duplicar
+              o chamado.
             </p>
           </>
         )}
         <div className="dialog-actions">
-          <button type="button" disabled={sending} onClick={onClose}>
-            Cancelar
+          <button type="button" disabled={sending} onClick={concluir}>
+            {salvo ? "Concluir" : "Cancelar"}
           </button>
           <button
             type="submit"
             className="primary-button"
             disabled={sending || !opcoes?.areas.length}
           >
-            {sending ? "Salvando…" : "Criar chamado"}
+            {sending
+              ? "Salvando e enviando…"
+              : salvo
+                ? "Reenviar anexos"
+                : "Criar chamado"}
           </button>
         </div>
       </form>

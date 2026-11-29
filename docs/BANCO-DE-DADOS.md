@@ -11,12 +11,12 @@ Banco local criado: **Grav8Workflow_Development**, na instância **.\SQLEXPRESS*
 | Chamados | Id GUID, número bigint, área, título, descrição, status, prioridade, criador, responsável opcional, criação UTC, atualização opcional e rowversion. |
 | ComentariosChamados | Chamado, autor, texto, data UTC, edição opcional e rowversion. |
 | HistoricoChamados | Chamado, usuário, tipo de evento, detalhes, status anterior/novo e data UTC. |
-| AnexosChamados | Chamado, usuário do envio, nome original, chave privada de armazenamento, tipo de mídia, MIME, tamanho em bytes, estado, datas e rowversion. |
-| Usuarios | Cadastro mínimo referenciado pela auditoria: nome, e-mail único, ativo, data e rowversion. Ainda não implementa credenciais ou autenticação. |
+| AnexosChamados | Chamado, usuário do envio, nome original, chave privada, tipo, MIME, tamanho original/armazenado, compressão, SHA-256, identificador idempotente de envio, estado, datas e rowversion. |
+| Usuarios | ASP.NET Core Identity sobre os mesmos IDs GUID: login normalizado único, e-mail opcional com unicidade normalizada, hash de senha, security stamp, lockout, nome, ativo, data e rowversion. |
 | AreasTrabalho | Cadastro mínimo da área referenciada pelo chamado: nome, ativa, data e rowversion. Vínculos e permissões de chamados ficam em MembrosAreas. |
 | MembrosAreas | Usuário e área como chave composta, permissão de consulta, permissão de criação e rowversion. Criado na migration PermissoesChamadosPorArea. |
 
-O banco inicia sem chamados fictícios. Para executar localmente a listagem e a criação, `scripts/Initialize-Development.ps1` prepara uma identidade local de desenvolvimento e a área Geral, com vínculo e permissões. Não foram criados quadros nem colunas. Todos os vínculos são chaves estrangeiras reais; exclusões em cascata estão desabilitadas para impedir perda acidental de anexos e histórico.
+O banco inicia sem chamados fictícios. Para executar localmente a listagem e a criação, `scripts/Initialize-Development.ps1` aplica migrations. O provisionamento por secrets cria administradores e seus vínculos à área Geral. Não foram criados quadros nem colunas. Todos os vínculos são chaves estrangeiras reais; exclusões em cascata estão desabilitadas para impedir perda acidental de anexos e histórico.
 
 ## Defaults e decisões iniciais
 
@@ -29,13 +29,19 @@ O banco inicia sem chamados fictícios. Para executar localmente a listagem e a 
 - Índices apoiam consultas por área/status/data, responsável/status e dependências por chamado/data.
 - Nenhuma coluna relaciona status a colunas Kanban.
 
-## Fotos e vídeos
+## Fotos, vídeos e documentos
 
-Cada chamado aceita vários registros de anexo, classificados como Foto ou Vídeo. Bytes de arquivo não ficam no SQL Server; a chave deve apontar para armazenamento privado, fora de `wwwroot`. Não há URLs públicas no modelo.
+Cada chamado aceita vários anexos: `1 Foto`, `2 Video`, `3 Arquivo`. Bytes de arquivo não ficam no SQL Server: são armazenados em diretório privado, fora de `wwwroot`. URLs de conteúdo e download exigem autorização no chamado; não são arquivos estáticos públicos.
 
-Estados: `1 Pendente`, `2 Disponivel`, `3 Falhou`. Um registro só pode estar Disponivel com data de disponibilidade; tamanho deve ser positivo, chave única e MIME compatível com `image/` ou `video/`. Essa checagem estrutural não substitui inspeção de conteúdo, lista de formatos permitidos, limites de envio ou autorização.
+Estados: `1 Pendente`, `2 Disponivel`, `3 Falhou`. Disponivel exige data, tamanho positivo, chave única e MIME compatível com o tipo. Novos uploads só criam o registro Disponivel depois que o arquivo foi validado e concluído em disco. Registros anteriores à nova migration mantêm campos opcionais de compressão/hash/tamanho original nulos, com compressão Nenhuma; não há conversão de arquivos antigos nesta migration.
 
-Upload/download, escolha do armazenamento, formatos, tamanhos máximos e retenção continuam pendentes. O serviço futuro deverá gravar como Pendente, validar e armazenar o arquivo privado, confirmar Disponivel e compensar falhas para impedir arquivos órfãos. Apenas anexos Disponiveis poderão ser oferecidos para download após autorização no chamado. Não há endpoints de upload nem arquivos fictícios nesta entrega.
+Migration `UploadAnexosComCompressao` adiciona os metadados e índice único `(ChamadoId, EnviadoPorId, EnvioId)` para envio idempotente. `TamanhoBytes` representa o espaço físico armazenado; `TamanhoOriginalBytes` registra o original. Compressão `0 Nenhuma` ou `1 Gzip` sem perda, mantida apenas se ocupar menos bytes. O download restaura o conteúdo original e permite Range. O SHA-256 é calculado sobre o original no upload.
+
+Gravação em disco e SQL têm compensação: se não houver commit, o arquivo sem referência é removido; em resultado ambíguo, uma consulta confirma a referência antes de excluir. Resíduos de interrupção abrupta são reconciliados pelo job horário após 24 horas, sem excluir arquivos registrados ou recentes. O job adia a limpeza quando não consegue consultar o banco. Apenas arquivos Disponiveis são listados/baixados.
+
+Limites e formatos iniciais estão no README: fotos 10 MB, documentos 20 MB, vídeos 50 MB; interface seleciona até 5 por vez e envia sequencialmente. Usuário precisa poder consultar o chamado e criar na área para anexar. Há token anti-CSRF no multipart e nova validação de acesso antes do commit. Retenção de anexos válidos e scanner antimalware continuam dependentes da infraestrutura.
+
+Referências: [upload e validação no ASP.NET Core](https://learn.microsoft.com/en-us/aspnet/core/mvc/models/file-uploads?view=aspnetcore-10.0) e [compressão GZip do .NET](https://learn.microsoft.com/en-us/dotnet/api/system.io.compression.gzipstream.-ctor?view=net-10.0).
 
 ## Migrations e execução
 
@@ -53,7 +59,7 @@ Para gerar um script de atualização revisável:
 dotnet ef migrations script --idempotent --project src/Grav8Workflow --configuration Release --output artifacts/migrations.sql
 ```
 
-Listagem, opções de cadastro e criação de chamados exigem autorização. `AcessoAreas` filtra todas as consultas pelas permissões persistidas e valida acesso à área e responsável antes de criar. Chamado e histórico de criação são gravados em transação Serializable; se qualquer gravação falhar, a operação é revertida. Em caso de falha de rede após o commit, o cliente deve conferir a lista antes de reenviar. A API não aceita número, status ou criador do cliente. Não há identidade automática fora de Development; o login definitivo ainda precisa ser implementado para uso multiusuário.
+Listagem, opções de cadastro e criação de chamados exigem autorização. `AcessoAreas` filtra todas as consultas pelas permissões persistidas e valida acesso à área e responsável antes de criar. Chamado e histórico de criação são gravados em transação Serializable; se qualquer gravação falhar, a operação é revertida. Em caso de falha de rede após o commit, o cliente deve conferir a lista antes de reenviar. A API não aceita número, status ou criador do cliente. O login usa Identity em todos os ambientes, sem identidade automática de desenvolvimento.
 
 ## Verificações de integração
 
@@ -62,3 +68,9 @@ dotnet run --project tests/Grav8Workflow.PersistenceChecks -c Release
 ```
 
 Executável de verificação contra SQL Server real, sem dependências de testes adicionais. Só aceita o banco `Grav8Workflow_Development`. Registros são criados dentro de transações revertidas; os números consumidos pela sequência não são recuperados. Testa vínculos, defaults, anexos pendentes, limites, rejeição de valores inválidos, número duplicado, exclusão com dependências, conflito por rowversion e 16 criações concorrentes.
+
+## Identidade
+
+As migrations IdentityUsuariosESessoes e InicializarIdentidadeLegada preservam Usuarios e suas FKs. Acrescentam Perfis, UsuariosPerfis, UsuariosClaims, PerfisClaims, UsuariosLogins, UsuariosTokens, SessoesUsuarios e DesafiosEmail. O cadastro legado recebe login técnico, sem senha inventada e sem e-mail marcado como verificado.
+
+Sessões são verificadas no SQL a cada requisição junto com o security stamp. Códigos têm hash salgado do Identity, prazo de cinco minutos, cinco tentativas e consumo serializado por bloqueio SQL. A confirmação de e-mail usa adicionalmente token protegido do Identity. Limpeza horária remove sessões e desafios expirados há mais de um dia. A administração usa transação Serializable e sp_getapplock para preservar o último administrador em operações concorrentes. Consulte [Identidade](IDENTIDADE.md).

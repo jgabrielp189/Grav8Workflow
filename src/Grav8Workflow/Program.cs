@@ -4,13 +4,23 @@ using Grav8Workflow.Modules.Identidade;
 using Grav8Workflow.Modules.AreasDeTrabalho;
 using Grav8Workflow.Modules.Chamados;
 using Microsoft.AspNetCore.Authentication;
+using Grav8Workflow.Modules.Anexos;
+using Microsoft.AspNetCore.Http.Features;
+using Microsoft.AspNetCore.Antiforgery;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddProblemDetails();
-builder.Services.AddAuthentication("LocalDevelopment")
-    .AddScheme<AuthenticationSchemeOptions, AcessoLocalDesenvolvimento>("LocalDevelopment", _ => { });
-builder.Services.AddAuthorization();
+builder.AddIdentidade();
 builder.Services.AddScoped<AcessoAreas>();
+builder.Services.AddScoped<AcessoChamados>();
+builder.Services.AddAntiforgery(options =>
+{
+    options.HeaderName = "X-CSRF-TOKEN";
+    options.Cookie.SecurePolicy = builder.Environment.IsDevelopment() ? CookieSecurePolicy.SameAsRequest : CookieSecurePolicy.Always;
+});
+builder.Services.Configure<FormOptions>(options => options.MultipartBodyLengthLimit = FormatosAnexos.LimiteRequisicao);
+builder.Services.AddSingleton<ArmazenamentoAnexos>();
+builder.Services.AddHostedService<LimpezaAnexos>();
 builder.Services.AddDbContext<WorkflowDbContext>(options =>
     options.UseSqlServer(builder.Configuration.GetConnectionString("Workflow"),
         sql => sql.CommandTimeout(5)));
@@ -21,7 +31,7 @@ app.UseExceptionHandler();
 app.Use(async (context, next) =>
 {
     try { await next(context); }
-    catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested)
+    catch (Exception) when (context.RequestAborted.IsCancellationRequested)
     { if (!context.Response.HasStarted) context.Response.StatusCode = 499; }
     catch (Exception exception) when (exception is Microsoft.Data.SqlClient.SqlException or DbUpdateException)
     {
@@ -39,6 +49,22 @@ if (!app.Environment.IsDevelopment())
 }
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseRateLimiter();
+app.Use(async (context, next) =>
+{
+    try
+    {
+        if (context.Request.Path.StartsWithSegments("/api") && !HttpMethods.IsGet(context.Request.Method) && !HttpMethods.IsHead(context.Request.Method) && !HttpMethods.IsOptions(context.Request.Method))
+        {
+            if (context.Request.Path.Value?.EndsWith("/anexos") == true && context.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } size)
+                size.MaxRequestBodySize = FormatosAnexos.LimiteRequisicao;
+            await context.RequestServices.GetRequiredService<IAntiforgery>().ValidateRequestAsync(context);
+        }
+        await next(context);
+    }
+    catch (Exception) when (context.RequestAborted.IsCancellationRequested) { if (!context.Response.HasStarted) context.Response.StatusCode = 499; }
+    catch (AntiforgeryValidationException) { await Results.Problem(statusCode: 400, detail: "Não foi possível validar a solicitação. Atualize a página e tente novamente.").ExecuteAsync(context); }
+});
 app.UseDefaultFiles();
 app.UseStaticFiles();
 
@@ -69,6 +95,15 @@ app.MapGet("/api/health/database", async (WorkflowDbContext db, CancellationToke
 
 // API desconhecida nunca deve receber o HTML da SPA.
 app.MapChamados();
+app.MapAnexos();
+app.MapIdentidade();
 app.Map("/api/{**path}", () => Results.NotFound());
 app.MapFallbackToFile("index.html");
+try
+{
+    using var scope = app.Services.CreateScope();
+    using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+    await scope.ServiceProvider.GetRequiredService<ProvisionamentoUsuarios>().Executar(timeout.Token);
+}
+catch (Exception exception) { app.Logger.LogWarning("Provisionamento de identidade pendente ({ExceptionType}). Confira banco, migrations e secrets.", exception.GetType().Name); }
 app.Run();
