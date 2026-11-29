@@ -1,0 +1,17 @@
+**/bin/
+**/obj/
+**/node_modules/
+**/dist/
+artifacts/
+.vs/
+.vscode/
+*.user
+*.suo
+*.log
+**/.env
+**/.env.*
+!**/.env.example
+**/appsettings.Local.json
+**/appsettings.*.Local.json
+private-storage/
+**/wwwroot/
