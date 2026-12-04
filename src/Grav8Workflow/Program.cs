@@ -1,3 +1,6 @@
+using Grav8Workflow.Modules.Helpers;
+using Grav8Workflow.Modules.Quadros;
+using Grav8Workflow.Infrastructure.Text;
 using Grav8Workflow.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Grav8Workflow.Modules.Identidade;
@@ -7,11 +10,27 @@ using Microsoft.AspNetCore.Authentication;
 using Grav8Workflow.Modules.Anexos;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Antiforgery;
+using Grav8Workflow.Modules.Identidade.Codex;
+using Grav8Workflow.Infrastructure.Hospedagem;
 
-var builder = WebApplication.CreateBuilder(args);
+var comandoHospedagem = args.FirstOrDefault(ComandosHospedagem.Reconhece);
+var builder = WebApplication.CreateBuilder(args.Where(a => a != comandoHospedagem).ToArray());
+builder.Configuration.AddSegredosDocker();
+if (await ComandosHospedagem.Executar(comandoHospedagem, builder.Configuration)) return;
+builder.AddProxyConfiavel();
 builder.Services.AddProblemDetails();
 builder.AddIdentidade();
+builder.AddCodex();
+builder.Services.AddScoped<CriacaoChamados>();
 builder.Services.AddScoped<AcessoAreas>();
+builder.Services.AddScoped<AcessoQuadros>();
+builder.Services.AddScoped<AcessoAnexos>();
+builder.Services.AddScoped<Grav8Workflow.Modules.Helpers.HelpersService>();
+builder.Services.AddScoped<EventosAnexos>();
+builder.Services.AddScoped<CapasCards>();
+builder.Services.AddScoped<QuadrosService>();
+builder.Services.AddScoped<ConteudoChamados>();
+builder.Services.AddSingleton<TextoFormatado>();
 builder.Services.AddScoped<AcessoChamados>();
 builder.Services.AddAntiforgery(options =>
 {
@@ -20,6 +39,7 @@ builder.Services.AddAntiforgery(options =>
 });
 builder.Services.Configure<FormOptions>(options => options.MultipartBodyLengthLimit = FormatosAnexos.LimiteRequisicao);
 builder.Services.AddSingleton<ArmazenamentoAnexos>();
+builder.Services.AddSingleton<NormalizadorFoto>();
 builder.Services.AddHostedService<LimpezaAnexos>();
 builder.Services.AddDbContext<WorkflowDbContext>(options =>
     options.UseSqlServer(builder.Configuration.GetConnectionString("Workflow"),
@@ -27,13 +47,16 @@ builder.Services.AddDbContext<WorkflowDbContext>(options =>
 
 var app = builder.Build();
 app.UseExceptionHandler();
+if (builder.Configuration.GetValue<bool>("Proxy:Habilitado")) app.UseForwardedHeaders();
+app.UseProtecaoCodex();
 // Trata cancelamentos e indisponibilidade também durante autenticação e consultas.
 app.Use(async (context, next) =>
 {
     try { await next(context); }
     catch (Exception) when (context.RequestAborted.IsCancellationRequested)
     { if (!context.Response.HasStarted) context.Response.StatusCode = 499; }
-    catch (Exception exception) when (exception is Microsoft.Data.SqlClient.SqlException or DbUpdateException)
+    catch (Exception exception) when (exception is Microsoft.Data.SqlClient.SqlException or DbUpdateException or
+        InvalidOperationException { InnerException: Microsoft.Data.SqlClient.SqlException })
     {
         app.Logger.LogWarning("Operação de persistência indisponível ({ExceptionType}).", exception.GetType().Name);
         if (context.Response.HasStarted) throw;
@@ -45,8 +68,16 @@ app.Use(async (context, next) =>
 if (!app.Environment.IsDevelopment())
 {
     app.UseHsts();
-    app.UseHttpsRedirection();
+    // Probe interno sem credenciais; demais rotas continuam exigindo HTTPS.
+    app.UseWhen(c => c.Request.Path != "/api/health", pipeline => pipeline.UseHttpsRedirection());
 }
+// Liveness não autentica cookies nem depende do banco; usado pelo orquestrador.
+app.Use(async (context, next) =>
+{
+    if (context.Request.Path == "/api/health" && (HttpMethods.IsGet(context.Request.Method) || HttpMethods.IsHead(context.Request.Method)))
+    { await Saude().ExecuteAsync(context); return; }
+    await next(context);
+});
 app.UseAuthentication();
 app.UseAuthorization();
 app.UseRateLimiter();
@@ -58,6 +89,7 @@ app.Use(async (context, next) =>
         {
             if (context.Request.Path.Value?.EndsWith("/anexos") == true && context.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } size)
                 size.MaxRequestBodySize = FormatosAnexos.LimiteRequisicao;
+            if (context.Request.Path.Value?.EndsWith("/foto") == true && context.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } fotoSize) fotoSize.MaxRequestBodySize = 3 * 1024 * 1024;
             await context.RequestServices.GetRequiredService<IAntiforgery>().ValidateRequestAsync(context);
         }
         await next(context);
@@ -68,7 +100,8 @@ app.Use(async (context, next) =>
 app.UseDefaultFiles();
 app.UseStaticFiles();
 
-app.MapGet("/api/health", () => Results.Ok(new { status = "healthy", service = "Grav8Workflow" }));
+static IResult Saude() => Results.Ok(new { status = "healthy", service = "Grav8Workflow" });
+app.MapGet("/api/health", Saude).AllowAnonymous();
 app.MapGet("/api/health/database", async (WorkflowDbContext db, CancellationToken cancellationToken) =>
 {
     try
@@ -94,9 +127,13 @@ app.MapGet("/api/health/database", async (WorkflowDbContext db, CancellationToke
 });
 
 // API desconhecida nunca deve receber o HTML da SPA.
+app.MapHelpers();
+app.MapQuadros();
 app.MapChamados();
 app.MapAnexos();
 app.MapIdentidade();
+app.MapFotosUsuarios();
+app.MapCodex();
 app.Map("/api/{**path}", () => Results.NotFound());
 app.MapFallbackToFile("index.html");
 try
@@ -104,6 +141,7 @@ try
     using var scope = app.Services.CreateScope();
     using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
     await scope.ServiceProvider.GetRequiredService<ProvisionamentoUsuarios>().Executar(timeout.Token);
+    await scope.ServiceProvider.ProvisionarCodex(timeout.Token);
 }
 catch (Exception exception) { app.Logger.LogWarning("Provisionamento de identidade pendente ({ExceptionType}). Confira banco, migrations e secrets.", exception.GetType().Name); }
 app.Run();

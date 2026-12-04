@@ -11,11 +11,17 @@
     <SpaProxyLaunchCommand>npm run dev</SpaProxyLaunchCommand>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="HtmlSanitizer" Version="11.0.74" />
     <PackageReference Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore" Version="10.0.15" />
     <PackageReference Include="MailKit" Version="5.0.0" />
     <PackageReference Include="Microsoft.AspNetCore.SpaProxy" Version="10.0.15" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="10.0.15" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.15" PrivateAssets="all" />
+    <PackageReference Include="ModelContextProtocol.AspNetCore" Version="2.4.0" />
+    <PackageReference Include="OpenIddict.AspNetCore" Version="7.10.1" />
+    <PackageReference Include="OpenIddict.EntityFrameworkCore" Version="7.10.1" />
+    <PackageReference Include="SkiaSharp" Version="4.159.0" />
+    <PackageReference Include="SkiaSharp.NativeAssets.Linux.NoDependencies" Version="4.159.0" />
   </ItemGroup>
   <Target Name="EnsureFrontendDependencies" BeforeTargets="Build" Condition="'$(Configuration)' == 'Debug' and '$(DesignTimeBuild)' != 'true'">
     <Exec Command="node --version" IgnoreExitCode="true">

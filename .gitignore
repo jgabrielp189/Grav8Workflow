@@ -14,4 +14,8 @@ artifacts/
 **/appsettings.Local.json
 **/appsettings.*.Local.json
 private-storage/
+deploy/secrets/
+deploy/backups/
+*.pfx
+*.key
 **/wwwroot/

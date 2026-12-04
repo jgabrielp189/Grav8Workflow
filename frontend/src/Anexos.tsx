@@ -1,7 +1,7 @@
 import { useEffect, useId, useState } from "react";
 import { request } from "./api";
 
-type Anexo = {
+export type Anexo = {
   id: string;
   nomeOriginal: string;
   contentType: string;
@@ -151,11 +151,12 @@ async function enviar(
   chamadoId: string,
   item: EnvioAnexo,
   onUpdate: (update: Partial<EnvioAnexo> & { id: string }) => void,
+  baseUrl?: string,
 ): Promise<Anexo> {
   const csrf = await request<{ token: string }>("/api/chamados/anexos/token");
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
-    xhr.open("POST", `/api/chamados/${chamadoId}/anexos`);
+    xhr.open("POST", baseUrl ?? `/api/chamados/${chamadoId}/anexos`);
     xhr.setRequestHeader("X-CSRF-TOKEN", csrf.token);
     xhr.timeout = 120000;
     xhr.upload.onprogress = (event) => {
@@ -223,6 +224,7 @@ export async function enviarPendentes(
   chamadoId: string,
   envios: EnvioAnexo[],
   onUpdate: (update: Partial<EnvioAnexo> & { id: string }) => void,
+  baseUrl?: string,
 ) {
   let failures = 0;
   for (const item of envios.filter((e) => e.status !== "concluido")) {
@@ -233,7 +235,7 @@ export async function enviarPendentes(
       erro: undefined,
     });
     try {
-      const anexo = await enviar(chamadoId, item, onUpdate);
+      const anexo = await enviar(chamadoId, item, onUpdate, baseUrl);
       onUpdate({ id: item.id, status: "concluido", progresso: 100, anexo });
     } catch (error) {
       failures++;
@@ -255,12 +257,20 @@ export function AnexosChamado({
   total,
   podeAnexar,
   inicialmenteAberto = false,
+  baseUrl,
+  onAlterado,
+  onOcupado,
 }: {
   chamadoId: string;
   total: number;
   podeAnexar: boolean;
   inicialmenteAberto?: boolean;
+  baseUrl?: string;
+  onAlterado?: () => void;
+  onOcupado?: (busy: boolean) => void;
 }) {
+  const url = baseUrl ?? `/api/chamados/${chamadoId}/anexos`;
+  const [remover, setRemover] = useState<string | null>(null);
   const [open, setOpen] = useState(inicialmenteAberto);
   const [items, setItems] = useState<Anexo[] | null>(null);
   const [error, setError] = useState("");
@@ -268,11 +278,14 @@ export function AnexosChamado({
   const [envios, setEnvios] = useState<EnvioAnexo[]>([]);
   const [sending, setSending] = useState(false);
   useEffect(() => {
+    onOcupado?.(sending);
+  }, [sending, onOcupado]);
+  useEffect(() => {
     if (!open) return;
     const controller = new AbortController();
     let active = true;
     setError("");
-    void request<Anexo[]>(`/api/chamados/${chamadoId}/anexos`, {
+    void request<Anexo[]>(url, {
       signal: controller.signal,
     })
       .then((result) => {
@@ -285,7 +298,7 @@ export function AnexosChamado({
       active = false;
       controller.abort();
     };
-  }, [open, version, chamadoId]);
+  }, [open, version, url]);
   return (
     <details
       open={open}
@@ -311,16 +324,54 @@ export function AnexosChamado({
             <ul className="attachment-grid">
               {items?.map((item) => (
                 <li key={item.id}>
-                  {item.tipo !== 3 && (
-                    <PreviaAnexo item={item} chamadoId={chamadoId} />
-                  )}
-                  <a
-                    href={`/api/chamados/${chamadoId}/anexos/${item.id}/download`}
-                    download
-                  >
+                  {item.tipo !== 3 && <PreviaAnexo item={item} baseUrl={url} />}
+                  <a href={`${url}/${item.id}/download`} download>
                     {item.nomeOriginal}
                   </a>
                   <p className="form-note">{economia(item)}</p>
+                  {podeAnexar &&
+                    (remover === item.id ? (
+                      <div>
+                        <p>
+                          Remover este anexo? Se vinculado, será removido também
+                          do chamado.
+                        </p>
+                        <button
+                          disabled={sending}
+                          onClick={async () => {
+                            setSending(true);
+                            setError("");
+                            try {
+                              await request(url + "/" + item.id, {
+                                method: "DELETE",
+                              });
+                              setRemover(null);
+                              setVersion((v) => v + 1);
+                              onAlterado?.();
+                            } catch (e) {
+                              setError((e as Error).message);
+                            } finally {
+                              setSending(false);
+                            }
+                          }}
+                        >
+                          Confirmar remoção
+                        </button>
+                        <button
+                          disabled={sending}
+                          onClick={() => setRemover(null)}
+                        >
+                          Cancelar remoção
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        disabled={sending}
+                        onClick={() => setRemover(item.id)}
+                      >
+                        Remover anexo
+                      </button>
+                    ))}
                 </li>
               ))}
             </ul>
@@ -348,8 +399,10 @@ export function AnexosChamado({
                             e.id === update.id ? { ...e, ...update } : e,
                           ),
                         ),
+                      url,
                     );
                     if (failures === 0) setEnvios([]);
+                    onAlterado?.();
                     setVersion((v) => v + 1);
                   } finally {
                     setSending(false);
@@ -366,9 +419,9 @@ export function AnexosChamado({
   );
 }
 
-function PreviaAnexo({ item, chamadoId }: { item: Anexo; chamadoId: string }) {
+function PreviaAnexo({ item, baseUrl }: { item: Anexo; baseUrl: string }) {
   const [falhou, setFalhou] = useState(false);
-  const url = `/api/chamados/${chamadoId}/anexos/${item.id}/conteudo`;
+  const url = `${baseUrl}/${item.id}/conteudo`;
   if (falhou)
     return (
       <p className="form-note" role="status">
@@ -377,12 +430,19 @@ function PreviaAnexo({ item, chamadoId }: { item: Anexo; chamadoId: string }) {
       </p>
     );
   return item.tipo === 1 ? (
-    <img
-      src={url}
-      alt={item.nomeOriginal}
-      loading="lazy"
-      onError={() => setFalhou(true)}
-    />
+    <a
+      href={url}
+      target="_blank"
+      rel="noopener noreferrer"
+      aria-label={`Ampliar ${item.nomeOriginal}`}
+    >
+      <img
+        src={url}
+        alt={item.nomeOriginal}
+        loading="lazy"
+        onError={() => setFalhou(true)}
+      />
+    </a>
   ) : (
     <video
       src={url}

@@ -1,0 +1,160 @@
+.user-avatar {
+  --avatar-size: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: var(--avatar-size);
+  height: var(--avatar-size);
+  min-width: var(--avatar-size);
+  min-height: var(--avatar-size);
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: var(--soft);
+  color: var(--accent);
+  font-size: calc(var(--avatar-size) * 0.36);
+  font-weight: 650;
+  vertical-align: middle;
+  overflow: hidden;
+  line-height: 1;
+}
+.user-avatar img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+}
+.work-area button.user-avatar,
+.avatar-button {
+  width: var(--avatar-size);
+  height: var(--avatar-size);
+  min-width: var(--avatar-size);
+  min-height: var(--avatar-size);
+  border-radius: 50%;
+  padding: 0;
+  border: 1px solid var(--border);
+  background: var(--soft);
+}
+.avatar-popover {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  width: min(256px, calc(100vw - 16px));
+  padding: 8px 16px 16px;
+  max-height: calc(100dvh - 16px);
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 12px 40px #0004;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.avatar-popover strong {
+  display: block;
+  font-size: 15px;
+  margin: 0;
+  padding: 0 10px;
+}
+.avatar-popover .avatar-large {
+  margin: auto;
+}
+.avatar-popover .avatar-close {
+  justify-self: end;
+  background: transparent;
+  color: var(--muted);
+  border: 0;
+  min-width: 36px;
+  min-height: 36px;
+  font-size: 22px;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  cursor: pointer;
+}
+.foto-perfil {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 0;
+}
+.foto-perfil .foto-controls {
+  display: grid;
+  gap: 8px;
+  flex: 1;
+  min-width: min(100%, 180px);
+}
+.foto-perfil label {
+  font-size: 13px;
+  font-weight: 600;
+}
+.foto-perfil input[type="file"] {
+  width: 100%;
+  max-width: 320px;
+  padding: 5px 6px;
+  font-size: 13px;
+  min-height: 40px;
+}
+.foto-perfil .foto-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.foto-perfil p {
+  font-size: 12px;
+  margin: 0;
+  color: var(--muted);
+}
+.foto-perfil button {
+  min-height: 40px;
+}
+.foto-perfil .foto-error {
+  color: var(--warning);
+}
+.user-card-heading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.user-card-heading h2 {
+  margin: 0;
+}
+.account-profile-heading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.card-assignees .user-avatar {
+  margin-right: 4px;
+}
+@media (pointer: coarse) {
+  .card-people .avatar-button {
+    outline: 6px solid transparent;
+    outline-offset: 0;
+  }
+}
+.app-header .topbar-actions > button.user-avatar {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  width: var(--avatar-size);
+  height: var(--avatar-size);
+  min-width: var(--avatar-size);
+  min-height: var(--avatar-size);
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+  background: var(--soft);
+  overflow: hidden;
+}
+
+.avatar-popover:popover-open {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+}

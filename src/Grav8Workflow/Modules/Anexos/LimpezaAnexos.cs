@@ -24,6 +24,7 @@ public sealed class LimpezaAnexos(IServiceScopeFactory scopes, ArmazenamentoAnex
                     {
                         var referenced = await db.AnexosChamados.Where(a => batch.Contains(a.ChaveArmazenamento))
                             .Select(a => a.ChaveArmazenamento).ToListAsync(stoppingToken);
+                        referenced.AddRange(await db.FotosUsuarios.Where(f => batch.Contains(f.Chave)).Select(f => f.Chave).ToListAsync(stoppingToken));
                         foreach (var file in files.Where(f => batch.Contains(f.Name) && !referenced.Contains(f.Name)))
                             storage.RemoverResidual(file);
                     }

@@ -61,7 +61,8 @@ public static class ConfiguracaoIdentidade
                     }
                 }
                 catch (Exception) when (context.HttpContext.RequestAborted.IsCancellationRequested) { context.RejectPrincipal(); }
-                catch (Exception exception) when (exception is Microsoft.Data.SqlClient.SqlException or DbUpdateException)
+                catch (Exception exception) when (exception is Microsoft.Data.SqlClient.SqlException or DbUpdateException or
+                    InvalidOperationException { InnerException: Microsoft.Data.SqlClient.SqlException })
                 { context.HttpContext.Items["IdentityDatabaseUnavailable"] = true; context.RejectPrincipal(); }
             };
         });

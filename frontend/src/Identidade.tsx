@@ -9,6 +9,7 @@ export type Usuario = {
   ativo: boolean;
   administrador: boolean;
   versao: string;
+  fotoVersao?: string | null;
 };
 export function Login({ onLogin }: { onLogin: () => Promise<void> }) {
   const [emailMode, setEmailMode] = useState(false),
@@ -181,7 +182,7 @@ export function Login({ onLogin }: { onLogin: () => Promise<void> }) {
     </main>
   );
 }
-export function Conta({
+export function VerificacaoEmail({
   usuario,
   onAtualizar,
 }: {
@@ -200,10 +201,7 @@ export function Conta({
   }, []);
   return (
     <section className="help-panel account-panel">
-      <h2>Minha conta</h2>
-      <p>
-        {usuario.nome} · {usuario.login}
-      </p>
+      <h3>Verificação de e-mail</h3>
       <p>
         {usuario.email ||
           "E-mail não cadastrado. Solicite a inclusão a um administrador."}

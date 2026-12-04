@@ -12,7 +12,7 @@ public sealed class IdentidadeException(string message, int status = 400) : Exce
     public int Status { get; } = status;
 }
 
-public sealed record DadosUsuario(string Nome, string Login, string? Email, string? Senha, bool Ativo, bool Administrador, string? Versao = null);
+public sealed record DadosUsuario(string Nome, string Login, string? Email, string? Senha, bool Ativo, bool Administrador, string? Versao = null, string? SenhaAtual = null);
 
 public sealed class UsuariosService(WorkflowDbContext db, UserManager<Usuario> users, SessoesService sessions)
 {
@@ -28,9 +28,17 @@ public sealed class UsuariosService(WorkflowDbContext db, UserManager<Usuario> u
 
     public async Task<object> Dto(Usuario user) => new
     {
-        user.Id, user.Nome, Login = user.UserName, user.Email, EmailVerificado = user.EmailConfirmed, user.Ativo,
+        FotoVersao = await db.FotosUsuarios.Where(f => f.UsuarioId == user.Id).Select(f => (Guid?)f.Versao).SingleOrDefaultAsync(),
+        user.Id,
+        user.Nome,
+        Login = user.UserName,
+        user.Email,
+        EmailVerificado = user.EmailConfirmed,
+        user.Ativo,
         Administrador = await users.IsInRoleAsync(user, Perfis.Administrador),
-        Versao = Convert.ToBase64String(user.Versao), user.CriadoEm, BloqueadoAte = user.LockoutEnd
+        Versao = Convert.ToBase64String(user.Versao),
+        user.CriadoEm,
+        BloqueadoAte = user.LockoutEnd
     };
 
     private static string? Email(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
@@ -43,7 +51,7 @@ public sealed class UsuariosService(WorkflowDbContext db, UserManager<Usuario> u
         var email = Email(input.Email);
         if (email != null && (email.Length > 254 || !MailAddress.TryCreate(email, out var address) || address.Address != email))
             throw new IdentidadeException("Informe um e-mail válido ou deixe o campo vazio.");
-        if ((criando && string.IsNullOrEmpty(input.Senha)) || input.Senha?.Length > 256)
+        if ((criando && string.IsNullOrEmpty(input.Senha)) || input.Senha?.Length > 256 || input.SenhaAtual?.Length > 256)
             throw new IdentidadeException("Informe uma senha inicial de 8 a 256 caracteres, com minúsculas e números.");
     }
 
@@ -66,8 +74,14 @@ public sealed class UsuariosService(WorkflowDbContext db, UserManager<Usuario> u
         Validar(input, true);
         var email = Email(input.Email);
         await VerificarEmailUnico(email, null, token);
-        var user = new Usuario { Nome = input.Nome.Trim(), UserName = input.Login.Trim(), Email = email,
-            Ativo = input.Ativo, LockoutEnabled = true };
+        var user = new Usuario
+        {
+            Nome = input.Nome.Trim(),
+            UserName = input.Login.Trim(),
+            Email = email,
+            Ativo = input.Ativo,
+            LockoutEnabled = true
+        };
         Conferir(await users.CreateAsync(user, input.Senha!));
         Conferir(await users.AddToRoleAsync(user, input.Administrador ? Perfis.Administrador : Perfis.Usuario));
         await CadastroAreaGeral.AdicionarUsuario(db, user.Id, token);
@@ -84,13 +98,22 @@ public sealed class UsuariosService(WorkflowDbContext db, UserManager<Usuario> u
         return user;
     }
 
-    public async Task<Usuario> Editar(Guid id, DadosUsuario input, Guid actor, CancellationToken token)
+    public async Task<Usuario> Editar(Guid id, DadosUsuario input, Guid actor, CancellationToken token, bool proprio = false)
     {
         Validar(input, false);
         await using var tx = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, token);
         await SerializarAdministracao(db, token);
-        await VerificarAdmin(actor, token);
+        if (!proprio) await VerificarAdmin(actor, token);
+        else if (id != actor) throw new IdentidadeException("Acesso negado.", 403);
         var user = await users.FindByIdAsync(id.ToString()) ?? throw new IdentidadeException("Usuário não encontrado.", 404);
+        if (proprio)
+        {
+            var admin = await users.IsInRoleAsync(user, Perfis.Administrador);
+            input = input with { Ativo = user.Ativo, Administrador = admin };
+            if ((user.UserName != input.Login.Trim() || !string.Equals(user.Email, Email(input.Email), StringComparison.OrdinalIgnoreCase) || !string.IsNullOrEmpty(input.Senha)) &&
+                (string.IsNullOrEmpty(input.SenhaAtual) || !await users.CheckPasswordAsync(user, input.SenhaAtual)))
+                throw new IdentidadeException("Confirme sua senha atual para alterar login, e-mail ou senha.");
+        }
         byte[] version;
         try { version = Convert.FromBase64String(input.Versao ?? ""); }
         catch (FormatException) { throw new IdentidadeException("Versão do usuário inválida.", 409); }

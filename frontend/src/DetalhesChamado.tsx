@@ -1,3 +1,4 @@
+import { CriarCardChamado } from "./CriarCardChamado";
 import { useEffect, useRef, useState } from "react";
 import { request } from "./api";
 import { AnexosChamado } from "./Anexos";
@@ -8,11 +9,13 @@ type Detalhes = {
     numero: number;
     titulo: string;
     descricao: string;
+    descricaoHtml: string | null;
     status: number;
     prioridade: number;
     criadoEm: string;
     atualizadoEm: string | null;
     area: string;
+    areaTrabalhoId: string;
     criadoPor: string;
     responsavel: string | null;
     totalAnexos: number;
@@ -86,6 +89,7 @@ export function DetalhesChamado({
           ? `#${chamado.numero} · ${chamado.titulo}`
           : "Detalhes do chamado"}
       </h2>
+      {chamado && <CriarCardChamado chamado={chamado} />}
       {erro ? (
         <div className="list-state" role="alert">
           <p>{erro}</p>
@@ -140,7 +144,14 @@ export function DetalhesChamado({
               </div>
             </dl>
             <h3>Descrição</h3>
-            <p className="ticket-full-text">{chamado.descricao}</p>
+            {chamado.descricaoHtml ? (
+              <div
+                className="rich-readonly"
+                dangerouslySetInnerHTML={{ __html: chamado.descricaoHtml }}
+              />
+            ) : (
+              <p className="ticket-full-text">{chamado.descricao}</p>
+            )}
             <AnexosChamado
               chamadoId={chamado.id}
               total={chamado.totalAnexos}

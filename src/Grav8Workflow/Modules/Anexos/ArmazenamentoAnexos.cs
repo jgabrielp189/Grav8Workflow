@@ -90,10 +90,12 @@ public sealed class ArmazenamentoAnexos
         catch (UnauthorizedAccessException) { logger.LogWarning("Sem permissão para remover arquivo residual de anexo."); }
     }
 
-    public async Task<Stream> Abrir(AnexoChamado anexo, CancellationToken token)
+    public Task<Stream> Abrir(AnexoChamado anexo, CancellationToken token) => Abrir(anexo.ChaveArmazenamento, anexo.Compressao, anexo.TamanhoOriginalBytes, token);
+
+    public async Task<Stream> Abrir(string chave, CompressaoAnexo compressao, long? tamanhoOriginal, CancellationToken token)
     {
-        var source = new FileStream(PathFor(anexo.ChaveArmazenamento), FileMode.Open, FileAccess.Read, FileShare.Read, 65536, FileOptions.Asynchronous);
-        if (anexo.Compressao == CompressaoAnexo.Nenhuma) return source;
+        var source = new FileStream(PathFor(chave), FileMode.Open, FileAccess.Read, FileShare.Read, 65536, FileOptions.Asynchronous);
+        if (compressao == CompressaoAnexo.Nenhuma) return source;
         FileStream? output = null;
         try
         {
@@ -108,11 +110,11 @@ public sealed class ArmazenamentoAnexos
                 while ((count = await gzip.ReadAsync(buffer, token)) > 0)
                 {
                     length += count;
-                    if (length > (anexo.TamanhoOriginalBytes ?? 50L * 1024 * 1024))
+                    if (length > (tamanhoOriginal ?? 50L * 1024 * 1024))
                         throw new InvalidDataException("Anexo excedeu seu tamanho original.");
                     await output.WriteAsync(buffer.AsMemory(0, count), token);
                 }
-                if (anexo.TamanhoOriginalBytes is { } expected && length != expected)
+                if (tamanhoOriginal is { } expected && length != expected)
                     throw new InvalidDataException("Anexo incompleto.");
             }
             output.Position = 0;

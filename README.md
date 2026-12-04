@@ -1,5 +1,7 @@
 # Grav8Workflow
 
+Hospedagem com Docker: aplicação + React compilado, SQL Server Express privado e Caddy HTTPS. Consulte [DOCKER.md](docs/DOCKER.md) para preparação, segredos, migrations, backup externo e validação local. A execução pelo Visual Studio continua disponível.
+
 Base executável do sistema interno de chamados e organização Kanban. Nesta fase, o desenvolvimento permanece na `main`, conforme autorizado. O AGENTS.md existente foi preservado.
 
 ## Estrutura
@@ -30,6 +32,8 @@ Os módulos possuem documentação de responsabilidade. A persistência inicial 
 - Node.js **24 LTS**, verificado com **24.22.3**; npm verificado com **12.2.3**.
 - React e React DOM **19.3.1**; TypeScript **7.0.2**; Vite **8.4.0**; plugin React **6.3.0**.
 - Tipos React **19.3.3** e React DOM **19.3.0**.
+- Integração Codex: OpenIddict ASP.NET Core/EF **7.10.1** e ModelContextProtocol.AspNetCore **2.4.0**.
+- Recorte: **react-easy-crop 6.2.5**. Normalização no backend: **SkiaSharp 4.159.0** e **SkiaSharp.NativeAssets.Linux.NoDependencies 4.159.0** (assets Windows/macOS transitivos).
 - Ferramenta local dotnet-ef **10.0.15** (`dotnet tool restore`).
 
 Versões diretas fixadas nos manifests; dependências transitivas registradas em `package-lock.json` e `packages.lock.json`. .NET 10 foi escolhido pela janela LTS: [ciclo oficial](https://github.com/dotnet/core/blob/main/release-notes/10.0/README.md). A integração segue o [Vite](https://vite.dev/guide/) e usa versões estáveis publicadas no registro npm.
@@ -79,7 +83,7 @@ Administradores acessam **Usuários** para cadastrar, editar, ativar/inativar e 
 
 ### Anexos e compressão
 
-Novo chamado aceita fotos, vídeos e documentos. Os anexos também podem ser enviados pelo bloco Anexos de um chamado existente, com permissão de criação na área. Há progresso por arquivo, confirmação real e reenvio de falhas sem duplicar o chamado ou anexo. O Helper explica o uso.
+Novo chamado aceita fotos, vídeos e documentos. Os anexos também podem ser enviados pelo bloco Anexos de um chamado existente, com permissão de criação na área. Há progresso por arquivo, confirmação real e reenvio de falhas sem duplicar o chamado ou anexo.
 
 - Até 5 arquivos selecionados por vez na interface; a API processa um arquivo por requisição.
 - Fotos JPG/JPEG, PNG, WebP e GIF: até 10 MB. Vídeos MP4 e WebM: até 50 MB. Documentos PDF, TXT/CSV UTF-8, DOCX, XLSX, PPTX e ZIP: até 20 MB.
@@ -128,8 +132,26 @@ dotnet Grav8Workflow.dll
 
 `dotnet publish` executa `npm ci` e `npm run build`, incluindo o `dist` em `wwwroot`. Node/npm são necessários para compilar e publicar, mas não para executar o resultado. O ASP.NET Core entrega arquivos estáticos e fallback da SPA. HTTPS e HSTS são habilitados fora de Development; certificados, endereço público e eventual proxy reverso devem ser configurados na infraestrutura escolhida. Não habilitamos confiança indiscriminada em cabeçalhos encaminhados.
 
+## Área de Trabalho e Kanban
+
+Área de Trabalho permite criar áreas (administradores), quadros, listas e cards, organizar por arraste ou ações de mover, arquivar/restaurar e editar cards em modal. Cards incluem responsáveis múltiplos, descrição formatada, checklists, datas/metas, capa, anexos, comentários e histórico. Cards vinculados compartilham conteúdo e arquivos com o chamado, preservando sua fonte e status.
+
+As migrations do Kanban, incluindo ícones de listas e fotos de usuários, já foram aplicadas nesta máquina. Em outros ambientes, execute `dotnet ef database update --project src/Grav8Workflow --configuration Release` antes de iniciar a nova versão. Consulte [decisões, dependências, endpoints e testes do Kanban](docs/KANBAN.md).
+
 ## Escopo e pendências
 
-A interface possui navegação, temas claro/escuro, listagem, busca e criação de chamados e uploads/downloads privados com compressão sem perda. A tela de login e os endpoints de saúde são públicos; páginas internas e dados de chamados exigem identidade e permissão por área. O histórico de criação é registrado automaticamente. Gestão detalhada de permissões por área, edição/exclusão de chamados, comentários pela API/interface, Kanban interativo permanecem pendentes.
+A interface possui navegação, temas claro/escuro, listagem, busca e criação de chamados e uploads/downloads privados com compressão sem perda. A tela de login e os endpoints de saúde são públicos; páginas internas e dados de chamados exigem identidade e permissão por área. O histórico de criação é registrado automaticamente. Gestão detalhada de permissões por área e CRUD completo de chamados fora dos cards continuam pendentes. Título, descrição e comentários do chamado já podem ser alterados pelo card vinculado.
 
-Continuam pendentes: matriz de permissões, relação coluna/status, limites e retenção dos anexos, infraestrutura e necessidade de acesso externo. A numeração única concorrente já está garantida por sequência e índice único no SQL Server; ordenação de cards e operações transacionais de negócio serão implementadas com os respectivos módulos. Consulte [as verificações realizadas](docs/VALIDACAO.md).
+Continuam pendentes: matriz de permissões, relação coluna/status, limites e retenção dos anexos, infraestrutura e necessidade de acesso externo. A numeração única concorrente já está garantida por sequência e índice único no SQL Server; ordenação transacional de cards/listas e proteção de concorrência já estão implementadas no módulo Quadros. Consulte [as verificações realizadas](docs/VALIDACAO.md).
+
+### Conexão com Codex
+
+O vínculo individual com o Codex fica no próprio cadastro de usuário, junto a e-mail/senha, e em Editar meu perfil. Veja [conexão, segurança e publicação](docs/CODEX.md). A integração usa MCP/OAuth e fica desativada por padrão em produção.
+
+### Fotos de perfil
+
+Gerencie sua foto em **Avatar do cabeçalho → Editar meu perfil**. Administradores também podem usar **Usuários → usuário → Foto de perfil**. Selecione JPG/PNG/WebP de até 20 MB, ajuste posição/zoom no recorte circular e clique em Salvar. Cancelar preserva a foto anterior. O arquivo final é JPEG quadrado de 512×512, até 200 KB, em armazenamento privado compartilhado com a infraestrutura de anexos. A orientação EXIF é aplicada aos pixels; avatares mostram o mesmo enquadramento em todas as telas e usam iniciais sem foto ou em falha de imagem. Consulte [Identidade](docs/IDENTIDADE.md) para limites e autorização.
+
+### Helpers por projeto e pesquisa no quadro
+
+A aba Helper organiza conteúdo por projetos vinculados às áreas de trabalho, com pesquisa, editor formatado, imagens/vídeos, comentários e histórico persistidos. O avatar do cabeçalho abre Editar meu perfil. Nos quadros, pesquise por título/número do chamado; limpe a pesquisa para mover ou reordenar. Chamados oferece Criar card, com seleção de destino e proteção contra duplicação. Consulte [decisões e validações](docs/HELPERS-E-PERFIL.md).

@@ -1,0 +1,211 @@
+name: ${GRAV8_PROJECT:-grav8workflow}
+
+x-app-image: &app-image
+  image: ${GRAV8_IMAGE:-grav8workflow:local}
+  platform: linux/amd64
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: "3"
+
+services:
+  app:
+    <<: *app-image
+    build: .
+    restart: unless-stopped
+    init: true
+    stop_grace_period: 45s
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    tmpfs: ["/tmp:rw,noexec,nosuid,size=128m"]
+    mem_limit: 1536m
+    environment:
+      DOTNET_ENVIRONMENT: ${GRAV8_ENVIRONMENT:-Production}
+      AllowedHosts: ${GRAV8_ALLOWED_HOSTS:?Defina GRAV8_ALLOWED_HOSTS};localhost
+      Anexos__DiretorioPrivado: /data/anexos
+      Identidade__KeyRingDiretorio: /data/identity-keys
+      Identidade__CertificadoCaminho: /run/secrets/identity.pfx
+      Proxy__Habilitado: "true"
+      Proxy__Conhecidos__0: ${GRAV8_PROXY_IP:-172.30.8.2}
+      Codex__Habilitado: "false"
+    secrets:
+      - source: app_connection
+        target: ConnectionStrings__Workflow
+      - source: identity_password
+        target: Identidade__CertificadoSenha
+      - source: identity_certificate
+        target: identity.pfx
+      - source: admin_login
+        target: Provisionamento__Administradores__0__Login
+      - source: admin_password
+        target: Provisionamento__Administradores__0__Senha
+    volumes:
+      - app_data:/data
+    networks:
+      web:
+        ipv4_address: ${GRAV8_APP_IP:-172.30.8.3}
+      database: {}
+    depends_on:
+      sql:
+        condition: service_started
+    logging: *logging
+
+  sql:
+    image: mcr.microsoft.com/mssql/server:2022-CU28-ubuntu-22.04
+    platform: linux/amd64
+    restart: unless-stopped
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_PID: Express
+      MSSQL_MEMORY_LIMIT_MB: "2048"
+    mem_limit: 3g
+    entrypoint: [/bin/bash, /opt/grav8/sql-entrypoint.sh]
+    secrets: [sql_sa_password]
+    volumes:
+      - sql_data:/var/opt/mssql
+      - ./deploy/sql-entrypoint.sh:/opt/grav8/sql-entrypoint.sh:ro
+      - ./deploy/sql-healthcheck.sh:/opt/grav8/sql-healthcheck.sh:ro
+      - ./deploy/sql-backup.sh:/opt/grav8/sql-backup.sh:ro
+    networks: [database]
+    healthcheck:
+      test: [CMD, /bin/bash, /opt/grav8/sql-healthcheck.sh]
+      interval: 10s
+      timeout: 8s
+      retries: 20
+      start_period: 40s
+    logging: *logging
+
+  caddy:
+    image: caddy:2.11.9-alpine
+    restart: unless-stopped
+    mem_limit: 256m
+    environment:
+      GRAV8_HOST: ${GRAV8_HOST:?Defina GRAV8_HOST}
+    ports: ["80:80", "443:443"]
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks:
+      web:
+        ipv4_address: ${GRAV8_PROXY_IP:-172.30.8.2}
+    depends_on:
+      app:
+        condition: service_healthy
+    logging: *logging
+
+  prepare:
+    <<: *app-image
+    profiles: [setup]
+    healthcheck: {disable: true}
+    user: "0:0"
+    command: [--init-secrets]
+    environment:
+      Bootstrap__Diretorio: /bootstrap
+      Bootstrap__Login: ${GRAV8_ADMIN_LOGIN:-admin}
+    volumes:
+      - ./deploy/secrets:/bootstrap
+    network_mode: none
+    logging: *logging
+
+  initialize:
+    <<: *app-image
+    profiles: [setup]
+    healthcheck: {disable: true}
+    command: [--init-database]
+    secrets:
+      - source: master_connection
+        target: ConnectionStrings__Master
+      - source: sql_app_password
+        target: Sql__SenhaAplicacao
+      - source: sql_migration_password
+        target: Sql__SenhaMigracoes
+    networks: [database]
+    depends_on:
+      sql:
+        condition: service_healthy
+    logging: *logging
+
+  migrate:
+    <<: *app-image
+    profiles: [setup]
+    healthcheck: {disable: true}
+    command: [--migrate]
+    secrets:
+      - source: migration_connection
+        target: ConnectionStrings__Workflow
+    networks: [database]
+    depends_on:
+      sql:
+        condition: service_healthy
+    logging: *logging
+
+  backup:
+    <<: *app-image
+    profiles: [backup]
+    healthcheck: {disable: true}
+    user: "0:0"
+    read_only: true
+    cap_drop: [ALL]
+    cap_add: [DAC_READ_SEARCH]
+    security_opt: [no-new-privileges:true]
+    network_mode: none
+    entrypoint: [/bin/bash, -euo, pipefail, -c]
+    command:
+      - >-
+        umask 077;
+        [[ "$$BACKUP_NAME" =~ ^[0-9]{8}T[0-9]{6}Z$$ ]];
+        test -n "$$BACKUP_RECIPIENT";
+        test ! -e "/backups/$$BACKUP_NAME.tar.gz.age";
+        tar -czf - -C / sql/backups/$$BACKUP_NAME.bak data caddy-data bootstrap |
+        age -r "$$BACKUP_RECIPIENT" -o "/backups/$$BACKUP_NAME.tar.gz.age.partial";
+        mv "/backups/$$BACKUP_NAME.tar.gz.age.partial" "/backups/$$BACKUP_NAME.tar.gz.age"
+    environment:
+      BACKUP_NAME: ${BACKUP_NAME:-}
+      BACKUP_RECIPIENT: ${GRAV8_BACKUP_RECIPIENT:-}
+    volumes:
+      - sql_data:/sql:ro
+      - app_data:/data:ro
+      - caddy_data:/caddy-data:ro
+      - ./deploy/secrets:/bootstrap:ro
+      - ./deploy/backups:/backups
+    logging: *logging
+
+networks:
+  web:
+    ipam:
+      config:
+        - subnet: ${GRAV8_PROXY_SUBNET:-172.30.8.0/28}
+  database:
+    internal: true
+
+volumes:
+  sql_data:
+  app_data:
+  caddy_data:
+  caddy_config:
+
+secrets:
+  sql_sa_password:
+    file: ./deploy/secrets/sql_sa_password
+  sql_app_password:
+    file: ./deploy/secrets/sql_app_password
+  sql_migration_password:
+    file: ./deploy/secrets/sql_migration_password
+  master_connection:
+    file: ./deploy/secrets/master_connection
+  app_connection:
+    file: ./deploy/secrets/app_connection
+  migration_connection:
+    file: ./deploy/secrets/migration_connection
+  identity_password:
+    file: ./deploy/secrets/identity_password
+  identity_certificate:
+    file: ./deploy/secrets/identity.pfx
+  admin_login:
+    file: ./deploy/secrets/admin_login
+  admin_password:
+    file: ./deploy/secrets/admin_password

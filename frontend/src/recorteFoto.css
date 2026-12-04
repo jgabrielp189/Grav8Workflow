@@ -1,0 +1,119 @@
+.kanban-dialog.foto-crop-dialog {
+  width: min(420px, calc(100% - 24px));
+  max-width: 420px;
+  height: fit-content;
+  max-height: calc(100dvh - 24px);
+  margin: auto;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  overflow: hidden;
+}
+.foto-crop-dialog .modal-sticky-heading {
+  padding: 14px 20px;
+}
+.foto-crop-dialog .modal-sticky-heading h2 {
+  font-size: 18px;
+}
+.foto-crop-body {
+  padding: 16px 20px 20px;
+  display: grid;
+  gap: 14px;
+}
+.foto-crop-preview {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1;
+  background: #101827;
+  border-radius: 10px;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  min-height: 180px;
+}
+.foto-crop-preview p {
+  padding: 20px;
+  color: #fff;
+}
+.foto-crop-preview .reactEasyCrop_Container {
+  touch-action: none;
+}
+.foto-crop-preview .reactEasyCrop_CropArea {
+  color: rgba(0, 0, 0, 0.58);
+  border: 2px solid #fff;
+}
+.foto-crop-zoom {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.foto-crop-zoom label {
+  font-size: 13px;
+  font-weight: 600;
+}
+.foto-crop-zoom input[type="range"] {
+  min-width: 0;
+  flex: 1;
+  width: auto;
+  padding: 0;
+  min-height: 44px;
+  accent-color: #2563eb;
+}
+.foto-crop-zoom output {
+  font-size: 12px;
+  min-width: 36px;
+  text-align: right;
+}
+.foto-crop-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
+.foto-crop-error {
+  font-size: 13px;
+  color: var(--warning);
+  margin: 0;
+}
+.foto-crop-body > p {
+  margin: 0;
+  font-size: 13px;
+}
+@media (max-width: 400px) {
+  .foto-crop-body {
+    padding: 12px 14px 16px;
+    gap: 10px;
+  }
+  .foto-crop-dialog .modal-sticky-heading {
+    padding: 12px 14px;
+  }
+  .foto-crop-preview {
+    min-height: 0;
+  }
+  .foto-crop-actions button {
+    flex: 1;
+  }
+}
+@media (max-height: 540px) and (orientation: landscape) {
+  .kanban-dialog.foto-crop-dialog {
+    width: min(640px, calc(100% - 24px));
+    max-width: 640px;
+  }
+  .foto-crop-body {
+    grid-template-columns: minmax(140px, 220px) minmax(160px, 1fr);
+    align-items: center;
+  }
+  .foto-crop-preview {
+    grid-column: 1;
+    grid-row: 1 / span 3;
+    width: 100%;
+    justify-self: center;
+    min-height: 0;
+  }
+  .foto-crop-zoom,
+  .foto-crop-actions,
+  .foto-crop-body > p {
+    grid-column: 2;
+  }
+  .foto-crop-actions {
+    flex-wrap: wrap;
+  }
+}

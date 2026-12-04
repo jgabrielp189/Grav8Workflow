@@ -20,6 +20,12 @@ public static class IdentidadeEndpoints
             var user = await users.GetUserAsync(context.User);
             return user == null ? Results.Unauthorized() : Results.Ok(await service.Dto(user));
         }).RequireAuthorization();
+        group.MapPut("/perfil", async (DadosUsuario input, HttpContext context, UsuariosService service, SessoesService sessions) =>
+        {
+            var user = await service.Editar(Id(context), input, Id(context), context.RequestAborted, proprio: true);
+            await sessions.Iniciar(user, context);
+            return Results.Ok(await service.Dto(user));
+        }).RequireAuthorization().RequireRateLimiting("login");
         group.MapPost("/login", async (LoginInput input, HttpContext context, UserManager<Usuario> users,
             SignInManager<Usuario> signIn, SessoesService sessions) =>
         {

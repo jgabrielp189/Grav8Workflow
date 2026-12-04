@@ -1,5 +1,7 @@
 # Quadros
 
-Quadros, colunas e cards vinculados a chamados. Cards guardarão apenas sua organização; coluna e status continuarão separados. Ordenação exigirá controle de concorrência e persistência consistente.
+QuadrosKanban implementa quadros, listas ordenadas/arquiváveis e cards independentes ou vinculados a chamados. ModeloQuadros contém entidades e configuração EF; QuadrosService aplica regras, transações e versões; AcessoQuadros aplica permissões; QuadrosEndpoints expõe a API. CapasCards trata referências às fotos compartilhadas.
 
-Adicionar endpoints, regras de negócio e persistência conforme a implementação de funcionalidades reais. Usar o WorkflowDbContext compartilhado; operações entre módulos devem passar pelo módulo responsável. Nenhuma operação de negócio está exposta nesta etapa.
+Chamados permanecem a fonte do conteúdo vinculado via ConteudoChamados. Anexos usam o mecanismo compartilhado com propriedade exclusiva, sem cópias. Mover cards não altera status do chamado.
+
+[Decisões, API, dependências e execução](../../../../docs/KANBAN.md).

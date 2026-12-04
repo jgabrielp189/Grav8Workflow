@@ -7,7 +7,9 @@ public enum EstadoAnexo { Pendente = 1, Disponivel = 2, Falhou = 3 }
 public sealed class AnexoChamado
 {
     public Guid Id { get; set; }
-    public Guid ChamadoId { get; set; }
+    public Guid? ChamadoId { get; set; }
+    public Guid? HelperId { get; set; }
+    public Guid? CardId { get; set; }
     public Guid EnviadoPorId { get; set; }
     public required string NomeOriginal { get; set; }
     public required string ChaveArmazenamento { get; set; }

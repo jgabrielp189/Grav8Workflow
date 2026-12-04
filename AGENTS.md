@@ -109,3 +109,9 @@ A responsividade é obrigatória em todas as telas, incluindo login, áreas de t
 - Validar fluxos pela interface e pela API quando ambos forem afetados.
 - Ao depender de decisão pendente, explicitar a informação necessária e avançar nas partes independentes.
 - Documentar decisões técnicas relevantes e informar suposições que afetem o comportamento.
+
+## Diretriz de interface
+
+Toda tela criada ou alterada deve ser limpa e objetiva. Exibir apenas textos que ajudem o usuário a identificar informações, navegar ou executar uma ação. Evitar frases decorativas, apresentações, descrições redundantes e explicações que repitam a função dos componentes. Priorizar hierarquia visual, controles compactos e uso eficiente do espaço. Manter rótulos, orientações indispensáveis, mensagens de validação e feedback das operações. Aplicar essa diretriz também a modais, cards, menus e estados vazios.
+
+Dar acabamento visual às telas com ícones e elementos gráficos pertinentes, usando a biblioteca existente e marcas oficiais quando solicitadas. Manter espaçamento claro entre ações, especialmente Cancelar e Salvar, sem poluir a interface nem depender somente de ícones para identificar ações essenciais.

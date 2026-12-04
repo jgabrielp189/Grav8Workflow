@@ -32,7 +32,10 @@ namespace Grav8Workflow.Infrastructure.Persistence.Migrations
                         .HasColumnType("uniqueidentifier")
                         .HasDefaultValueSql("NEWSEQUENTIALID()");
 
-                    b.Property<Guid>("ChamadoId")
+                    b.Property<Guid?>("CardId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("ChamadoId")
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("ChaveArmazenamento")
@@ -67,6 +70,9 @@ namespace Grav8Workflow.Infrastructure.Persistence.Migrations
                         .HasColumnType("int")
                         .HasDefaultValue(1);
 
+                    b.Property<Guid?>("HelperId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("NomeOriginal")
                         .IsRequired()
                         .HasMaxLength(255)
@@ -99,11 +105,19 @@ namespace Grav8Workflow.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("EnviadoPorId");
 
+                    b.HasIndex("CardId", "EnviadoPorId", "EnvioId")
+                        .IsUnique()
+                        .HasFilter("[CardId] IS NOT NULL AND [EnvioId] IS NOT NULL");
+
                     b.HasIndex("ChamadoId", "EnviadoPorId", "EnvioId")
                         .IsUnique()
-                        .HasFilter("[EnvioId] IS NOT NULL");
+                        .HasFilter("[ChamadoId] IS NOT NULL AND [EnvioId] IS NOT NULL");
 
                     b.HasIndex("ChamadoId", "Estado", "CriadoEm");
+
+                    b.HasIndex("HelperId", "EnviadoPorId", "EnvioId")
+                        .IsUnique()
+                        .HasFilter("[HelperId] IS NOT NULL AND [EnvioId] IS NOT NULL");
 
                     b.ToTable("AnexosChamados", "dbo", t =>
                         {
@@ -122,6 +136,8 @@ namespace Grav8Workflow.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("CK_AnexosChamados_TamanhoOriginal", "[TamanhoOriginalBytes] IS NULL OR [TamanhoOriginalBytes] >= [TamanhoBytes]");
 
                             t.HasCheckConstraint("CK_AnexosChamados_Tipo", "([Tipo] = 1 AND [ContentType] LIKE 'image/%') OR ([Tipo] = 2 AND [ContentType] LIKE 'video/%') OR ([Tipo] = 3 AND ([ContentType] LIKE 'application/%' OR [ContentType] LIKE 'text/%'))");
+
+                            t.HasCheckConstraint("CK_Anexos_Proprietario", "(ChamadoId IS NOT NULL AND CardId IS NULL AND HelperId IS NULL) OR (ChamadoId IS NULL AND CardId IS NOT NULL AND HelperId IS NULL) OR (ChamadoId IS NULL AND CardId IS NULL AND HelperId IS NOT NULL)");
                         });
                 });
 
@@ -212,6 +228,9 @@ namespace Grav8Workflow.Infrastructure.Persistence.Migrations
                     b.Property<string>("Descricao")
                         .IsRequired()
                         .HasMaxLength(10000)
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("DescricaoHtml")
                         .HasColumnType("nvarchar(max)");
 
                     b.Property<long>("Numero")
@@ -368,6 +387,237 @@ namespace Grav8Workflow.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Grav8Workflow.Modules.Helpers.ComentarioHelper", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("AutorId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("CriadoEm")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("EnvioId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("HelperId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Texto")
+                        .IsRequired()
+                        .HasMaxLength(5000)
+                        .HasColumnType("nvarchar(max)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AutorId");
+
+                    b.HasIndex("HelperId", "AutorId", "EnvioId")
+                        .IsUnique();
+
+                    b.ToTable("ComentariosHelpers", "dbo");
+                });
+
+            modelBuilder.Entity("Grav8Workflow.Modules.Helpers.Helper", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("AlteradoEm")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("AutorId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ConteudoHtml")
+                        .IsRequired()
+                        .HasMaxLength(50000)
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("ConteudoTexto")
+                        .IsRequired()
+                        .HasMaxLength(10000)
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTimeOffset>("CriadoEm")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("ProjetoId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Titulo")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<byte[]>("Versao")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AutorId");
+
+                    b.HasIndex("ProjetoId", "AlteradoEm");
+
+                    b.ToTable("Helpers", "dbo");
+                });
+
+            modelBuilder.Entity("Grav8Workflow.Modules.Helpers.HistoricoHelper", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("CriadoEm")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("Detalhes")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<Guid>("HelperId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("UsuarioId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UsuarioId");
+
+                    b.HasIndex("HelperId", "CriadoEm");
+
+                    b.ToTable("HistoricoHelpers", "dbo");
+                });
+
+            modelBuilder.Entity("Grav8Workflow.Modules.Helpers.Projeto", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("AreaTrabalhoId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Nome")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AreaTrabalhoId", "Nome")
+                        .IsUnique();
+
+                    b.ToTable("Projetos", "dbo");
+                });
+
+            modelBuilder.Entity("Grav8Workflow.Modules.Identidade.Codex.EventoCodex", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("Acao")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
+                    b.Property<Guid>("AtorId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("CriadoEm")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("UsuarioId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AtorId");
+
+                    b.HasIndex("UsuarioId", "CriadoEm");
+
+                    b.ToTable("EventosCodex", "dbo");
+                });
+
+            modelBuilder.Entity("Grav8Workflow.Modules.Identidade.Codex.OperacaoCodex", b =>
+                {
+                    b.Property<Guid>("UsuarioId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("RequisicaoId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("CardId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ChamadoId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("CriadoEm")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("HashEntrada")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<long>("Numero")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("UsuarioId", "RequisicaoId");
+
+                    b.HasIndex("CardId");
+
+                    b.HasIndex("ChamadoId");
+
+                    b.HasIndex("UsuarioId", "CriadoEm");
+
+                    b.ToTable("OperacoesCodex", "dbo");
+                });
+
+            modelBuilder.Entity("Grav8Workflow.Modules.Identidade.Codex.VinculoCodex", b =>
+                {
+                    b.Property<Guid>("UsuarioId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("AutorizacaoId")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<DateTimeOffset?>("AutorizadoEm")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<bool>("Habilitado")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("SecurityStamp")
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<DateTimeOffset?>("UltimoUsoEm")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("Versao")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("UsuarioId");
+
+                    b.ToTable("VinculosCodex", "dbo");
+                });
+
             modelBuilder.Entity("Grav8Workflow.Modules.Identidade.DesafioEmail", b =>
                 {
                     b.Property<Guid>("Id")
@@ -420,6 +670,44 @@ namespace Grav8Workflow.Infrastructure.Persistence.Migrations
                         .IsUnique();
 
                     b.ToTable("DesafiosEmail", "dbo");
+                });
+
+            modelBuilder.Entity("Grav8Workflow.Modules.Identidade.FotoUsuario", b =>
+                {
+                    b.Property<Guid>("UsuarioId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Chave")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<int>("Compressao")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<long>("TamanhoBytes")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("TamanhoOriginalBytes")
+                        .HasColumnType("bigint");
+
+                    b.Property<Guid>("Versao")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("UsuarioId");
+
+                    b.HasIndex("Chave")
+                        .IsUnique();
+
+                    b.ToTable("FotosUsuarios", "dbo", t =>
+                        {
+                            t.HasCheckConstraint("CK_FotosUsuarios_Tamanho", "[TamanhoOriginalBytes] > 0 AND [TamanhoOriginalBytes] <= 2097152 AND [TamanhoBytes] > 0 AND [TamanhoBytes] <= [TamanhoOriginalBytes]");
+                        });
                 });
 
             modelBuilder.Entity("Grav8Workflow.Modules.Identidade.SessaoUsuario", b =>
@@ -544,6 +832,273 @@ namespace Grav8Workflow.Infrastructure.Persistence.Migrations
 
                             t.HasCheckConstraint("CK_Usuarios_Nome", "LEN(LTRIM(RTRIM([Nome]))) > 0");
                         });
+                });
+
+            modelBuilder.Entity("Grav8Workflow.Modules.Quadros.Card", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("Arquivado")
+                        .HasColumnType("bit");
+
+                    b.Property<Guid?>("CapaAnexoId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("ChamadoId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("CriadoEm")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("DescricaoHtml")
+                        .HasMaxLength(50000)
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateOnly?>("Inicio")
+                        .HasColumnType("date");
+
+                    b.Property<Guid>("ListaId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("MetaConcluida")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("Posicao")
+                        .HasColumnType("int");
+
+                    b.Property<DateOnly?>("Prazo")
+                        .HasColumnType("date");
+
+                    b.Property<Guid>("QuadroId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Titulo")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<byte[]>("Versao")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CapaAnexoId");
+
+                    b.HasIndex("ChamadoId");
+
+                    b.HasIndex("ListaId", "QuadroId");
+
+                    b.HasIndex("QuadroId", "ChamadoId")
+                        .IsUnique()
+                        .HasFilter("[ChamadoId] IS NOT NULL");
+
+                    b.HasIndex("ListaId", "Arquivado", "Posicao");
+
+                    b.ToTable("Cards", "dbo", t =>
+                        {
+                            t.HasCheckConstraint("CK_Cards_Datas", "Inicio IS NULL OR Prazo IS NULL OR Inicio <= Prazo");
+
+                            t.HasCheckConstraint("CK_Cards_Fonte", "(ChamadoId IS NULL AND Titulo IS NOT NULL) OR (ChamadoId IS NOT NULL AND Titulo IS NULL AND DescricaoHtml IS NULL)");
+
+                            t.HasCheckConstraint("CK_Cards_Posicao", "Posicao >= 0");
+                        });
+                });
+
+            modelBuilder.Entity("Grav8Workflow.Modules.Quadros.ChecklistCard", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("CardId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Posicao")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Titulo")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CardId", "Posicao");
+
+                    b.ToTable("ChecklistsCards", "dbo");
+                });
+
+            modelBuilder.Entity("Grav8Workflow.Modules.Quadros.ComentarioCard", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("AutorId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("CardId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("CriadoEm")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("Texto")
+                        .IsRequired()
+                        .HasMaxLength(5000)
+                        .HasColumnType("nvarchar(max)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AutorId");
+
+                    b.HasIndex("CardId", "CriadoEm");
+
+                    b.ToTable("ComentariosCards", "dbo");
+                });
+
+            modelBuilder.Entity("Grav8Workflow.Modules.Quadros.HistoricoCard", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("CardId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("CriadoEm")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("Detalhes")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<Guid>("UsuarioId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UsuarioId");
+
+                    b.HasIndex("CardId", "CriadoEm");
+
+                    b.ToTable("HistoricoCards", "dbo");
+                });
+
+            modelBuilder.Entity("Grav8Workflow.Modules.Quadros.ItemChecklist", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ChecklistId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("Concluido")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("Posicao")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Texto")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ChecklistId", "Posicao");
+
+                    b.ToTable("ItensChecklist", "dbo");
+                });
+
+            modelBuilder.Entity("Grav8Workflow.Modules.Quadros.ListaQuadro", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("Arquivada")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Icone")
+                        .HasMaxLength(24)
+                        .HasColumnType("nvarchar(24)");
+
+                    b.Property<string>("Nome")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<int>("Posicao")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("QuadroId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("QuadroId", "Arquivada", "Posicao");
+
+                    b.ToTable("ListasQuadros", "dbo", t =>
+                        {
+                            t.HasCheckConstraint("CK_Listas_Posicao", "Posicao >= 0");
+                        });
+                });
+
+            modelBuilder.Entity("Grav8Workflow.Modules.Quadros.Quadro", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("AreaTrabalhoId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("AtualizadoEm")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("Descricao")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<string>("Nome")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<byte[]>("Versao")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AreaTrabalhoId");
+
+                    b.ToTable("Quadros", "dbo");
+                });
+
+            modelBuilder.Entity("Grav8Workflow.Modules.Quadros.ResponsavelCard", b =>
+                {
+                    b.Property<Guid>("CardId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("UsuarioId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("CardId", "UsuarioId");
+
+                    b.HasIndex("UsuarioId");
+
+                    b.ToTable("ResponsaveisCards", "dbo");
                 });
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRole<System.Guid>", b =>
@@ -677,19 +1232,239 @@ namespace Grav8Workflow.Infrastructure.Persistence.Migrations
                     b.ToTable("UsuariosTokens", "dbo");
                 });
 
+            modelBuilder.Entity("OpenIddict.EntityFrameworkCore.Models.OpenIddictEntityFrameworkCoreApplication", b =>
+                {
+                    b.Property<string>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<string>("ApplicationType")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<string>("ClientId")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("ClientSecret")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("ClientType")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<string>("ConcurrencyToken")
+                        .IsConcurrencyToken()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<string>("ConsentType")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<string>("DisplayName")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("DisplayNames")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("JsonWebKeySet")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Permissions")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("PostLogoutRedirectUris")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Properties")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("RedirectUris")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Requirements")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Settings")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ClientId")
+                        .IsUnique()
+                        .HasFilter("[ClientId] IS NOT NULL");
+
+                    b.ToTable("OpenIddictApplications", "dbo");
+                });
+
+            modelBuilder.Entity("OpenIddict.EntityFrameworkCore.Models.OpenIddictEntityFrameworkCoreAuthorization", b =>
+                {
+                    b.Property<string>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<string>("ApplicationId")
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<string>("ConcurrencyToken")
+                        .IsConcurrencyToken()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<DateTime?>("CreationDate")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Properties")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Scopes")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Status")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<string>("Subject")
+                        .HasMaxLength(400)
+                        .HasColumnType("nvarchar(400)");
+
+                    b.Property<string>("Type")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ApplicationId", "Status", "Subject", "Type");
+
+                    b.ToTable("OpenIddictAuthorizations", "dbo");
+                });
+
+            modelBuilder.Entity("OpenIddict.EntityFrameworkCore.Models.OpenIddictEntityFrameworkCoreScope", b =>
+                {
+                    b.Property<string>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<string>("ConcurrencyToken")
+                        .IsConcurrencyToken()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<string>("Description")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Descriptions")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("DisplayName")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("DisplayNames")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Name")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("Properties")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Resources")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Name")
+                        .IsUnique()
+                        .HasFilter("[Name] IS NOT NULL");
+
+                    b.ToTable("OpenIddictScopes", "dbo");
+                });
+
+            modelBuilder.Entity("OpenIddict.EntityFrameworkCore.Models.OpenIddictEntityFrameworkCoreToken", b =>
+                {
+                    b.Property<string>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<string>("ApplicationId")
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<string>("AuthorizationId")
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<string>("ConcurrencyToken")
+                        .IsConcurrencyToken()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<DateTime?>("CreationDate")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("ExpirationDate")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Payload")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Properties")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTime?>("RedemptionDate")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("ReferenceId")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("Status")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<string>("Subject")
+                        .HasMaxLength(400)
+                        .HasColumnType("nvarchar(400)");
+
+                    b.Property<string>("Type")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AuthorizationId");
+
+                    b.HasIndex("ReferenceId")
+                        .IsUnique()
+                        .HasFilter("[ReferenceId] IS NOT NULL");
+
+                    b.HasIndex("ApplicationId", "Status", "Subject", "Type");
+
+                    b.ToTable("OpenIddictTokens", "dbo");
+                });
+
             modelBuilder.Entity("Grav8Workflow.Modules.Anexos.AnexoChamado", b =>
                 {
+                    b.HasOne("Grav8Workflow.Modules.Quadros.Card", null)
+                        .WithMany()
+                        .HasForeignKey("CardId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
                     b.HasOne("Grav8Workflow.Modules.Chamados.Chamado", null)
                         .WithMany()
                         .HasForeignKey("ChamadoId")
-                        .OnDelete(DeleteBehavior.NoAction)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.NoAction);
 
                     b.HasOne("Grav8Workflow.Modules.Identidade.Usuario", null)
                         .WithMany()
                         .HasForeignKey("EnviadoPorId")
                         .OnDelete(DeleteBehavior.NoAction)
                         .IsRequired();
+
+                    b.HasOne("Grav8Workflow.Modules.Helpers.Helper", null)
+                        .WithMany()
+                        .HasForeignKey("HelperId")
+                        .OnDelete(DeleteBehavior.NoAction);
                 });
 
             modelBuilder.Entity("Grav8Workflow.Modules.AreasDeTrabalho.MembroArea", b =>
@@ -757,6 +1532,105 @@ namespace Grav8Workflow.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Grav8Workflow.Modules.Helpers.ComentarioHelper", b =>
+                {
+                    b.HasOne("Grav8Workflow.Modules.Identidade.Usuario", null)
+                        .WithMany()
+                        .HasForeignKey("AutorId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("Grav8Workflow.Modules.Helpers.Helper", null)
+                        .WithMany()
+                        .HasForeignKey("HelperId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Grav8Workflow.Modules.Helpers.Helper", b =>
+                {
+                    b.HasOne("Grav8Workflow.Modules.Identidade.Usuario", null)
+                        .WithMany()
+                        .HasForeignKey("AutorId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("Grav8Workflow.Modules.Helpers.Projeto", null)
+                        .WithMany()
+                        .HasForeignKey("ProjetoId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Grav8Workflow.Modules.Helpers.HistoricoHelper", b =>
+                {
+                    b.HasOne("Grav8Workflow.Modules.Helpers.Helper", null)
+                        .WithMany()
+                        .HasForeignKey("HelperId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("Grav8Workflow.Modules.Identidade.Usuario", null)
+                        .WithMany()
+                        .HasForeignKey("UsuarioId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Grav8Workflow.Modules.Helpers.Projeto", b =>
+                {
+                    b.HasOne("Grav8Workflow.Modules.AreasDeTrabalho.AreaTrabalho", null)
+                        .WithMany()
+                        .HasForeignKey("AreaTrabalhoId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Grav8Workflow.Modules.Identidade.Codex.EventoCodex", b =>
+                {
+                    b.HasOne("Grav8Workflow.Modules.Identidade.Usuario", null)
+                        .WithMany()
+                        .HasForeignKey("AtorId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("Grav8Workflow.Modules.Identidade.Usuario", null)
+                        .WithMany()
+                        .HasForeignKey("UsuarioId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Grav8Workflow.Modules.Identidade.Codex.OperacaoCodex", b =>
+                {
+                    b.HasOne("Grav8Workflow.Modules.Quadros.Card", null)
+                        .WithMany()
+                        .HasForeignKey("CardId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("Grav8Workflow.Modules.Chamados.Chamado", null)
+                        .WithMany()
+                        .HasForeignKey("ChamadoId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("Grav8Workflow.Modules.Identidade.Usuario", null)
+                        .WithMany()
+                        .HasForeignKey("UsuarioId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Grav8Workflow.Modules.Identidade.Codex.VinculoCodex", b =>
+                {
+                    b.HasOne("Grav8Workflow.Modules.Identidade.Usuario", null)
+                        .WithOne()
+                        .HasForeignKey("Grav8Workflow.Modules.Identidade.Codex.VinculoCodex", "UsuarioId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Grav8Workflow.Modules.Identidade.DesafioEmail", b =>
                 {
                     b.HasOne("Grav8Workflow.Modules.Identidade.Usuario", null)
@@ -765,8 +1639,124 @@ namespace Grav8Workflow.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.NoAction);
                 });
 
+            modelBuilder.Entity("Grav8Workflow.Modules.Identidade.FotoUsuario", b =>
+                {
+                    b.HasOne("Grav8Workflow.Modules.Identidade.Usuario", null)
+                        .WithOne()
+                        .HasForeignKey("Grav8Workflow.Modules.Identidade.FotoUsuario", "UsuarioId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Grav8Workflow.Modules.Identidade.SessaoUsuario", b =>
                 {
+                    b.HasOne("Grav8Workflow.Modules.Identidade.Usuario", null)
+                        .WithMany()
+                        .HasForeignKey("UsuarioId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Grav8Workflow.Modules.Quadros.Card", b =>
+                {
+                    b.HasOne("Grav8Workflow.Modules.Anexos.AnexoChamado", null)
+                        .WithMany()
+                        .HasForeignKey("CapaAnexoId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.HasOne("Grav8Workflow.Modules.Chamados.Chamado", null)
+                        .WithMany()
+                        .HasForeignKey("ChamadoId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.HasOne("Grav8Workflow.Modules.Quadros.Quadro", null)
+                        .WithMany()
+                        .HasForeignKey("QuadroId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("Grav8Workflow.Modules.Quadros.ListaQuadro", null)
+                        .WithMany()
+                        .HasForeignKey("ListaId", "QuadroId")
+                        .HasPrincipalKey("Id", "QuadroId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Grav8Workflow.Modules.Quadros.ChecklistCard", b =>
+                {
+                    b.HasOne("Grav8Workflow.Modules.Quadros.Card", null)
+                        .WithMany()
+                        .HasForeignKey("CardId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Grav8Workflow.Modules.Quadros.ComentarioCard", b =>
+                {
+                    b.HasOne("Grav8Workflow.Modules.Identidade.Usuario", null)
+                        .WithMany()
+                        .HasForeignKey("AutorId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("Grav8Workflow.Modules.Quadros.Card", null)
+                        .WithMany()
+                        .HasForeignKey("CardId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Grav8Workflow.Modules.Quadros.HistoricoCard", b =>
+                {
+                    b.HasOne("Grav8Workflow.Modules.Quadros.Card", null)
+                        .WithMany()
+                        .HasForeignKey("CardId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("Grav8Workflow.Modules.Identidade.Usuario", null)
+                        .WithMany()
+                        .HasForeignKey("UsuarioId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Grav8Workflow.Modules.Quadros.ItemChecklist", b =>
+                {
+                    b.HasOne("Grav8Workflow.Modules.Quadros.ChecklistCard", null)
+                        .WithMany()
+                        .HasForeignKey("ChecklistId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Grav8Workflow.Modules.Quadros.ListaQuadro", b =>
+                {
+                    b.HasOne("Grav8Workflow.Modules.Quadros.Quadro", null)
+                        .WithMany()
+                        .HasForeignKey("QuadroId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Grav8Workflow.Modules.Quadros.Quadro", b =>
+                {
+                    b.HasOne("Grav8Workflow.Modules.AreasDeTrabalho.AreaTrabalho", null)
+                        .WithMany()
+                        .HasForeignKey("AreaTrabalhoId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Grav8Workflow.Modules.Quadros.ResponsavelCard", b =>
+                {
+                    b.HasOne("Grav8Workflow.Modules.Quadros.Card", null)
+                        .WithMany()
+                        .HasForeignKey("CardId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
                     b.HasOne("Grav8Workflow.Modules.Identidade.Usuario", null)
                         .WithMany()
                         .HasForeignKey("UsuarioId")
@@ -823,6 +1813,42 @@ namespace Grav8Workflow.Infrastructure.Persistence.Migrations
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("OpenIddict.EntityFrameworkCore.Models.OpenIddictEntityFrameworkCoreAuthorization", b =>
+                {
+                    b.HasOne("OpenIddict.EntityFrameworkCore.Models.OpenIddictEntityFrameworkCoreApplication", "Application")
+                        .WithMany("Authorizations")
+                        .HasForeignKey("ApplicationId");
+
+                    b.Navigation("Application");
+                });
+
+            modelBuilder.Entity("OpenIddict.EntityFrameworkCore.Models.OpenIddictEntityFrameworkCoreToken", b =>
+                {
+                    b.HasOne("OpenIddict.EntityFrameworkCore.Models.OpenIddictEntityFrameworkCoreApplication", "Application")
+                        .WithMany("Tokens")
+                        .HasForeignKey("ApplicationId");
+
+                    b.HasOne("OpenIddict.EntityFrameworkCore.Models.OpenIddictEntityFrameworkCoreAuthorization", "Authorization")
+                        .WithMany("Tokens")
+                        .HasForeignKey("AuthorizationId");
+
+                    b.Navigation("Application");
+
+                    b.Navigation("Authorization");
+                });
+
+            modelBuilder.Entity("OpenIddict.EntityFrameworkCore.Models.OpenIddictEntityFrameworkCoreApplication", b =>
+                {
+                    b.Navigation("Authorizations");
+
+                    b.Navigation("Tokens");
+                });
+
+            modelBuilder.Entity("OpenIddict.EntityFrameworkCore.Models.OpenIddictEntityFrameworkCoreAuthorization", b =>
+                {
+                    b.Navigation("Tokens");
                 });
 #pragma warning restore 612, 618
         }

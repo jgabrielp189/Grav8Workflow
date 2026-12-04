@@ -1,3 +1,4 @@
+using Grav8Workflow.Modules.Quadros;
 using System.Security.Claims;
 using Grav8Workflow.Infrastructure.Persistence;
 using Grav8Workflow.Modules.Chamados;
@@ -16,24 +17,32 @@ public static class AnexosEndpoints
             context.Response.Headers.CacheControl = "no-store";
             return Results.Ok(new { token = antiforgery.GetAndStoreTokens(context).RequestToken });
         }).RequireAuthorization();
-        var group = app.MapGroup("/api/chamados/{chamadoId:guid}/anexos").RequireAuthorization();
+        MapGrupo(app.MapGroup("/api/chamados/{chamadoId:guid}/anexos").RequireAuthorization());
+        MapGrupo(app.MapGroup("/api/helpers/{chamadoId:guid}/anexos").RequireAuthorization());
+        MapGrupo(app.MapGroup("/api/cards/{chamadoId:guid}/anexos").RequireAuthorization());
+    }
+    private static void MapGrupo(RouteGroupBuilder group)
+    {
         group.AddEndpointFilter(async (context, next) =>
         {
             context.HttpContext.Response.Headers.CacheControl = "no-store";
             context.HttpContext.Response.Headers.XContentTypeOptions = "nosniff";
             return await next(context);
         });
+        group.MapDelete("/{anexoId:guid}", Excluir);
         group.MapGet("", Listar);
         // Leitura explícita do multipart após autorização e validação anti-CSRF.
         group.MapPost("", Enviar);
         group.MapGet("/{anexoId:guid}/download", (Guid chamadoId, Guid anexoId, HttpContext context,
-            WorkflowDbContext db, AcessoChamados acesso, ArmazenamentoAnexos storage) =>
+            WorkflowDbContext db, AcessoAnexos acesso, ArmazenamentoAnexos storage) =>
             Baixar(chamadoId, anexoId, false, context, db, acesso, storage));
         group.MapGet("/{anexoId:guid}/conteudo", (Guid chamadoId, Guid anexoId, HttpContext context,
-            WorkflowDbContext db, AcessoChamados acesso, ArmazenamentoAnexos storage) =>
+            WorkflowDbContext db, AcessoAnexos acesso, ArmazenamentoAnexos storage) =>
             Baixar(chamadoId, anexoId, true, context, db, acesso, storage));
     }
 
+    private static bool Helper(HttpContext c) => c.Request.Path.StartsWithSegments("/api/helpers");
+    private static bool Card(HttpContext c) => c.Request.Path.StartsWithSegments("/api/cards");
     private static Guid Usuario(HttpContext context) => Guid.Parse(context.User.FindFirstValue(ClaimTypes.NameIdentifier)!);
     private static object Dto(AnexoChamado a) => new
     {
@@ -42,12 +51,13 @@ public static class AnexosEndpoints
         Comprimido = a.Compressao == CompressaoAnexo.Gzip, a.CriadoEm
     };
 
-    private static async Task<IResult> Listar(Guid chamadoId, HttpContext context, WorkflowDbContext db, AcessoChamados acesso)
+    private static async Task<IResult> Listar(Guid chamadoId, HttpContext context, WorkflowDbContext db, AcessoAnexos acesso)
     {
         try
         {
-            if (!await acesso.PodeConsultar(chamadoId, Usuario(context), context.RequestAborted)) return Results.NotFound();
-            var items = await db.AnexosChamados.AsNoTracking().Where(a => a.ChamadoId == chamadoId && a.Estado == EstadoAnexo.Disponivel)
+            var destino = await acesso.Obter(chamadoId, Card(context), Usuario(context), false, context.RequestAborted, Helper(context));
+            if (destino == null) return Results.NotFound();
+            var items = await AcessoAnexos.Arquivos(db, destino).AsNoTracking().Where(a => a.Estado == EstadoAnexo.Disponivel)
                 .OrderBy(a => a.CriadoEm).ToListAsync(context.RequestAborted);
             return Results.Ok(items.Select(Dto));
         }
@@ -56,7 +66,7 @@ public static class AnexosEndpoints
     }
 
     private static async Task<IResult> Enviar(Guid chamadoId, HttpContext context, WorkflowDbContext db,
-        AcessoChamados acesso, ArmazenamentoAnexos storage, IAntiforgery antiforgery)
+        AcessoAnexos acesso, ArmazenamentoAnexos storage, IAntiforgery antiforgery, EventosAnexos eventos)
     {
         ArquivoPreparado? prepared = null;
         var committed = false;
@@ -65,8 +75,9 @@ public static class AnexosEndpoints
         var token = context.RequestAborted;
         try
         {
-            if (!await acesso.PodeConsultar(chamadoId, userId, token)) return Results.NotFound();
-            if (!await acesso.PodeAnexar(chamadoId, userId, token)) return Results.Forbid();
+            if (await acesso.Obter(chamadoId, Card(context), userId, false, token, Helper(context)) == null) return Results.NotFound();
+            var destino = await acesso.Obter(chamadoId, Card(context), userId, true, token, Helper(context));
+            if (destino == null) return Results.Forbid();
             if (!context.Request.HasFormContentType) return Results.BadRequest(new { detail = "Envie o anexo em multipart/form-data." });
             var limit = context.Features.Get<IHttpMaxRequestBodySizeFeature>();
             if (limit is { IsReadOnly: false }) limit.MaxRequestBodySize = FormatosAnexos.LimiteRequisicao;
@@ -74,24 +85,25 @@ public static class AnexosEndpoints
             var form = await context.Request.ReadFormAsync(token);
             if (form.Files.Count != 1 || !Guid.TryParse(form["envioId"], out envioId) || envioId == Guid.Empty)
                 return Results.BadRequest(new { detail = "Envie um arquivo e um identificador de envio válido." });
-            var existing = await db.AnexosChamados.AsNoTracking().SingleOrDefaultAsync(a => a.ChamadoId == chamadoId &&
+            var existing = await AcessoAnexos.Arquivos(db, destino).AsNoTracking().SingleOrDefaultAsync(a =>
                 a.EnviadoPorId == userId && a.EnvioId == envioId, token);
             if (existing != null) return existing.Estado == EstadoAnexo.Disponivel ? Results.Ok(Dto(existing)) : Results.Conflict(new { detail = "Este envio ainda não está disponível." });
 
             prepared = await storage.Preparar(form.Files[0], token);
             await using var transaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, token);
             // Revalidar após compressão: permissões podem ter mudado durante o upload.
-            if (!await acesso.PodeAnexar(chamadoId, userId, token)) return Results.Forbid();
+            if (await acesso.Obter(chamadoId, Card(context), userId, true, token, Helper(context)) != destino) return Results.Forbid();
             var now = DateTimeOffset.UtcNow;
             var anexo = new AnexoChamado
             {
-                ChamadoId = chamadoId, EnviadoPorId = userId, EnvioId = envioId,
+                ChamadoId = destino.ChamadoId, CardId = destino.CardId, HelperId = destino.HelperId, EnviadoPorId = userId, EnvioId = envioId,
                 NomeOriginal = prepared.Nome, ChaveArmazenamento = prepared.Chave,
                 ContentType = prepared.Mime, Tipo = prepared.Tipo, TamanhoBytes = prepared.Armazenado,
                 TamanhoOriginalBytes = prepared.Original, Compressao = prepared.Compressao, Sha256 = prepared.Sha256,
                 Estado = EstadoAnexo.Disponivel, CriadoEm = now, DisponivelEm = now
             };
             db.AnexosChamados.Add(anexo);
+            eventos.Registrar(destino, userId, "Anexo enviado: " + anexo.NomeOriginal);
             await db.SaveChangesAsync(token);
             await transaction.CommitAsync(token);
             committed = true;
@@ -108,7 +120,9 @@ public static class AnexosEndpoints
             // Outra requisição com a mesma chave pode ter confirmado o mesmo envio.
             try
             {
-                var existing = await db.AnexosChamados.AsNoTracking().SingleOrDefaultAsync(a => a.ChamadoId == chamadoId && a.EnviadoPorId == userId && a.EnvioId == envioId, token);
+                var destino = await acesso.Obter(chamadoId, Card(context), userId, false, token, Helper(context));
+                if (destino == null) return Results.NotFound();
+                var existing = await AcessoAnexos.Arquivos(db, destino).AsNoTracking().SingleOrDefaultAsync(a => a.EnviadoPorId == userId && a.EnvioId == envioId, token);
                 return existing?.Estado == EstadoAnexo.Disponivel ? Results.Ok(Dto(existing)) : Results.Conflict(new { detail = "Envio concorrente. Consulte os anexos antes de tentar novamente." });
             }
             catch (Exception) when (token.IsCancellationRequested) { return Results.StatusCode(499); }
@@ -132,12 +146,13 @@ public static class AnexosEndpoints
     }
 
     private static async Task<IResult> Baixar(Guid chamadoId, Guid anexoId, bool inline, HttpContext context,
-        WorkflowDbContext db, AcessoChamados acesso, ArmazenamentoAnexos storage)
+        WorkflowDbContext db, AcessoAnexos acesso, ArmazenamentoAnexos storage)
     {
         try
         {
-            if (!await acesso.PodeConsultar(chamadoId, Usuario(context), context.RequestAborted)) return Results.NotFound();
-            var anexo = await db.AnexosChamados.AsNoTracking().SingleOrDefaultAsync(a => a.Id == anexoId && a.ChamadoId == chamadoId && a.Estado == EstadoAnexo.Disponivel, context.RequestAborted);
+            var destino = await acesso.Obter(chamadoId, Card(context), Usuario(context), false, context.RequestAborted, Helper(context));
+            if (destino == null) return Results.NotFound();
+            var anexo = await AcessoAnexos.Arquivos(db, destino).AsNoTracking().SingleOrDefaultAsync(a => a.Id == anexoId && a.Estado == EstadoAnexo.Disponivel, context.RequestAborted);
             if (anexo == null || (inline && anexo.Tipo == TipoAnexo.Arquivo)) return Results.NotFound();
             var stream = await storage.Abrir(anexo, context.RequestAborted);
             return Results.File(stream, anexo.ContentType, fileDownloadName: inline ? null : anexo.NomeOriginal, enableRangeProcessing: true);
@@ -145,6 +160,26 @@ public static class AnexosEndpoints
         catch (Exception) when (context.RequestAborted.IsCancellationRequested) { return Results.StatusCode(499); }
         catch (FileNotFoundException) { return Results.NotFound(new { detail = "O arquivo deste anexo não está disponível." }); }
         catch (Exception exception) when (exception is Microsoft.Data.SqlClient.SqlException or IOException or InvalidDataException or UnauthorizedAccessException) { return Indisponivel(); }
+    }
+
+    private static async Task<IResult> Excluir(Guid chamadoId, Guid anexoId, HttpContext context, WorkflowDbContext db, AcessoAnexos acesso, ArmazenamentoAnexos storage, CapasCards capas, EventosAnexos eventos)
+    {
+        try
+        {
+            var destino = await acesso.Obter(chamadoId, Card(context), Usuario(context), true, context.RequestAborted, Helper(context));
+            if (destino == null) return Results.NotFound();
+            await using var tx = await db.Database.BeginTransactionAsync(context.RequestAborted);
+            await capas.Remover(anexoId, context.RequestAborted);
+            var arquivo = await AcessoAnexos.Arquivos(db, destino).SingleOrDefaultAsync(a => a.Id == anexoId, context.RequestAborted);
+            if (arquivo == null) return Results.NotFound();
+            eventos.Registrar(destino, Usuario(context), "Anexo removido: " + arquivo.NomeOriginal);
+            db.AnexosChamados.Remove(arquivo); await db.SaveChangesAsync(context.RequestAborted); await tx.CommitAsync(context.RequestAborted);
+            // A referência é removida primeiro; falha física deixa um residual para reconciliação.
+            try { storage.Excluir(arquivo.ChaveArmazenamento); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            return Results.Ok(new { message = "Anexo removido." });
+        }
+        catch (Exception) when (context.RequestAborted.IsCancellationRequested) { return Results.StatusCode(499); }
+        catch (Exception e) when (e is Microsoft.Data.SqlClient.SqlException or DbUpdateException) { return Indisponivel(); }
     }
 
     private static IResult Indisponivel() => Results.Problem(statusCode: 503, title: "Anexos temporariamente indisponíveis",

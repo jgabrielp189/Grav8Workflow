@@ -1,18 +1,23 @@
-import { StrictMode, useEffect, useState } from "react";
+import { LogOut } from "lucide-react";
+import { MenuPerfil } from "./Avatar";
+import { Trabalho } from "./Trabalho";
+import { StrictMode, useEffect, useState, lazy, Suspense, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import "./styles.css";
-import { Login, Conta, type Usuario } from "./Identidade";
+import { Login, type Usuario } from "./Identidade";
 import { Usuarios } from "./Usuarios";
 import { request, ApiError } from "./api";
 import { Chamados } from "./Chamados";
+const Helpers = lazy(() =>
+  import("./Helpers").then((m) => ({ default: m.Helpers })),
+);
+import { Modal } from "./kanban/Modal";
+import { AutorizarCodex } from "./VinculoCodex";
 
 const sections = [
   {
     id: "trabalho",
     label: "Área de Trabalho",
-    empty: "Seu primeiro quadro começa aqui",
-    details:
-      "Em breve, crie uma área de trabalho, configure colunas e acompanhe os chamados em cards.",
   },
   {
     id: "chamados",
@@ -26,9 +31,27 @@ const sections = [
 ] as const;
 
 function App() {
+  const cabecalho = useRef<HTMLElement>(null);
+  const [perfil, setPerfil] = useState(false);
   const [usuario, setUsuario] = useState<Usuario | null>(null),
     [iniciando, setIniciando] = useState(true),
     [falha, setFalha] = useState("");
+  useEffect(() => {
+    const elemento = cabecalho.current;
+    if (!elemento) return;
+    const medir = () =>
+      document.documentElement.style.setProperty(
+        "--app-header-height",
+        `${elemento.getBoundingClientRect().height}px`,
+      );
+    const observer = new ResizeObserver(medir);
+    observer.observe(elemento);
+    medir();
+    return () => {
+      observer.disconnect();
+      document.documentElement.style.removeProperty("--app-header-height");
+    };
+  }, [usuario?.id]);
   async function carregar() {
     try {
       setUsuario(await request<Usuario>("/api/auth/sessao"));
@@ -98,12 +121,14 @@ function App() {
         )}
       </>
     );
+  if (window.location.pathname === "/codex/autorizar")
+    return <AutorizarCodex usuario={usuario} />;
   return (
     <div className="app-shell">
       <a className="skip-link" href="#conteudo">
         Ir para o conteúdo
       </a>
-      <header className="app-header">
+      <header ref={cabecalho} className="app-header">
         <div className="header-inner">
           <a
             className="brand"
@@ -169,8 +194,11 @@ function App() {
               ))}
           </nav>
           <div className="topbar-actions">
+            <MenuPerfil pessoa={usuario} editar={() => setPerfil(true)} />
             <span className="account-name">{usuario.nome}</span>
             <button
+              aria-label="Sair"
+              title="Sair"
               onClick={async () => {
                 try {
                   await request("/api/auth/logout", { method: "POST" });
@@ -181,7 +209,8 @@ function App() {
                 }
               }}
             >
-              Sair
+              <LogOut size={18} aria-hidden="true" />
+              <span className="logout-label">Sair</span>
             </button>
             <button
               className="theme-toggle"
@@ -199,8 +228,25 @@ function App() {
           </div>
         </div>
       </header>
+      {perfil && (
+        <Modal
+          titulo="Meu perfil"
+          className="profile-dialog"
+          fechar={() => setPerfil(false)}
+        >
+          <Usuarios
+            proprio={usuario}
+            onSalvo={carregar}
+            fechar={() => setPerfil(false)}
+          />
+        </Modal>
+      )}
       <div className="workspace">
-        <main id="conteudo" tabIndex={-1}>
+        <main
+          id="conteudo"
+          tabIndex={-1}
+          className={section.id === "trabalho" ? "main-workspace" : undefined}
+        >
           <h1 className="visually-hidden">{section.label}</h1>
           {falha && <p role="alert">{falha}</p>}
           {section.id === "usuarios" ? (
@@ -210,101 +256,16 @@ function App() {
               <p>Acesso exclusivo de administradores.</p>
             )
           ) : section.id === "helper" ? (
-            <>
-              {" "}
-              <Conta usuario={usuario} onAtualizar={carregar} />
-              <section className="help-panel" aria-labelledby="help-title">
-                <h2 id="help-title">O que você já pode fazer</h2>
-                <details open>
-                  <summary>Login, usuários e segurança</summary>
-                  <p>
-                    Entre com login e senha. Administradores podem criar,
-                    editar, ativar e desativar usuários na aba Usuários. O
-                    último administrador ativo é protegido. Em Minha conta,
-                    verifique seu e-mail para entrar com código de uso único. O
-                    envio depende da configuração do servidor de e-mail. Use
-                    Sair para encerrar sua sessão.
-                  </p>
-                </details>
-                <details>
-                  <summary>Navegar pelo sistema</summary>
-                  <p>
-                    Use Área de Trabalho para conhecer a organização prevista
-                    dos quadros e Chamados para consultar o escopo das
-                    solicitações. Em Chamados, veja todos os registros das áreas
-                    às quais você tem acesso. Use a busca para filtrar por
-                    número, título, descrição, área ou responsável e Novo
-                    chamado para cadastrar. Edição e movimentação ainda não
-                    estão disponíveis.
-                  </p>
-                </details>
-                <details>
-                  <summary>Cadastrar um chamado</summary>
-                  <p>
-                    Em Chamados, clique em Novo chamado. Preencha título,
-                    descrição e área, escolha a prioridade e, se desejar, um
-                    responsável. Ao salvar, o sistema gera o número e registra o
-                    status Aberto. A confirmação aparece somente após a
-                    gravação. A lista é dividida em páginas de 50 registros; use
-                    Anterior e Próxima para navegar.
-                  </p>
-                </details>
-                <details>
-                  <summary>Enviar e acessar anexos</summary>
-                  <p>
-                    No formulário Novo chamado, use Anexos para selecionar até 5
-                    fotos, vídeos ou documentos. Ao salvar, acompanhe o
-                    progresso de cada arquivo. Se algum envio falhar, use
-                    Reenviar anexos sem criar outro chamado. Você também pode
-                    selecionar um chamado na lista e abrir seus detalhes para
-                    enviar mais arquivos, visualizar fotos, reproduzir vídeos e
-                    baixar documentos. A compressão é sem perda e só é mantida
-                    quando economiza espaço; formatos já comprimidos podem
-                    permanecer do mesmo tamanho.
-                  </p>
-                </details>
-                <details>
-                  <summary>Alternar entre modo claro e escuro</summary>
-                  <p>
-                    Use o botão de tema no cabeçalho de qualquer tela. Sua
-                    preferência é mantida neste navegador quando o armazenamento
-                    local está disponível.
-                  </p>
-                </details>
-                <details>
-                  <summary>
-                    Quais funcionalidades ainda estão pendentes?
-                  </summary>
-                  <p>
-                    Criação de áreas, quadros interativos e inclusão de
-                    comentários serão implementados nas próximas entregas.
-                  </p>
-                </details>
-              </section>
-            </>
+            <Suspense fallback={<p role="status">Carregando helpers…</p>}>
+              <Helpers />
+            </Suspense>
           ) : section.id === "chamados" ? (
             <Chamados />
           ) : (
-            <>
-              <section className="empty-panel" aria-labelledby="empty-title">
-                <div className="empty-art" aria-hidden="true">
-                  <span />
-                  <span />
-                  <span />
-                </div>
-                <span className="badge">Próxima etapa</span>
-                <h2 id="empty-title">{sections[0].empty}</h2>
-                <p>{sections[0].details}</p>
-                <p className="pending-label">
-                  Recurso planejado · ainda não disponível
-                </p>
-              </section>
-            </>
+            <Trabalho administrador={usuario.administrador} />
           )}
         </main>
-        <footer>
-          Grav8Workflow <span>Uma base para o trabalho acontecer.</span>
-        </footer>
+        {section.id !== "trabalho" && <footer>Grav8Workflow</footer>}
       </div>
     </div>
   );

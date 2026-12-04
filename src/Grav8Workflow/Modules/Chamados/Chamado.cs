@@ -10,6 +10,7 @@ public sealed class Chamado
     public Guid AreaTrabalhoId { get; set; }
     public required string Titulo { get; set; }
     public required string Descricao { get; set; }
+    public string? DescricaoHtml { get; set; }
     public StatusChamado Status { get; set; } = StatusChamado.Aberto;
     public PrioridadeChamado Prioridade { get; set; } = PrioridadeChamado.Normal;
     public Guid CriadoPorId { get; set; }

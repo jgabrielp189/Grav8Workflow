@@ -1,0 +1,207 @@
+.codex-field {
+  min-width: 0;
+}
+.codex-field p {
+  margin: 8px 0 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.codex-field .codex-connect-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 11px 18px;
+  min-height: 48px;
+  border-radius: 12px;
+  font-weight: 600;
+  background: var(--page);
+}
+.codex-logo {
+  width: 24px;
+  height: 24px;
+  object-fit: contain;
+  flex: 0 0 auto;
+  border-radius: 50%;
+}
+.codex-connect-button .codex-connected {
+  color: #16865b;
+}
+.codex-admin {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.codex-admin .codex-revoke {
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 8px;
+}
+.kanban-dialog.codex-link-dialog {
+  width: min(460px, calc(100% - 24px));
+  max-width: 460px;
+  height: fit-content;
+  max-height: calc(100dvh - 24px);
+  margin: auto;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+}
+.codex-link-body {
+  display: grid;
+  gap: 18px;
+  padding: 24px;
+  min-width: 0;
+}
+.codex-bridge {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 20px;
+  padding: 4px 0 12px;
+}
+.codex-brand-tile {
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: var(--page);
+}
+.codex-brand-tile img {
+  width: 36px;
+  height: 36px;
+}
+.codex-bridge > svg {
+  color: var(--muted);
+}
+.codex-link-body p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 14px;
+}
+.codex-link-body label {
+  display: grid;
+  gap: 8px;
+  font-weight: 600;
+}
+.codex-link-body input {
+  min-width: 0;
+  width: 100%;
+}
+.codex-link-body .codex-actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.codex-link-body .codex-actions button {
+  min-height: 44px;
+}
+.codex-link-body .codex-error {
+  color: var(--warning);
+}
+.codex-permissions {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 10px;
+}
+.codex-permissions li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+}
+.codex-permissions svg {
+  color: var(--muted);
+  flex: 0 0 auto;
+}
+.codex-copy-field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 44px;
+  gap: 8px;
+  align-items: center;
+}
+.codex-copy-label {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.codex-copy-field code {
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+  background: var(--page);
+  user-select: all;
+}
+.codex-copy-field button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 8px;
+}
+.codex-link-body details {
+  font-size: 13px;
+  min-width: 0;
+}
+.codex-link-body summary {
+  cursor: pointer;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+}
+.codex-link-body details code {
+  display: block;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  padding: 10px 0;
+  user-select: all;
+}
+.codex-link-body .codex-safe-note {
+  display: flex;
+  align-items: start;
+  gap: 8px;
+  font-size: 12px;
+}
+.codex-safe-note svg {
+  flex: 0 0 auto;
+  margin-top: 2px;
+}
+.codex-consent {
+  width: min(100%, 460px);
+}
+.codex-consent .codex-bridge {
+  margin-top: 8px;
+}
+.codex-consent h1 {
+  font-size: 24px;
+}
+.codex-consent .codex-permissions {
+  margin-block: 20px;
+}
+.codex-consent .codex-actions {
+  display: grid;
+  gap: 10px;
+}
+.codex-consent .codex-actions button {
+  margin: 0;
+}
+
+@media (max-width: 420px) {
+  .codex-link-body {
+    padding: 18px;
+    gap: 16px;
+  }
+  .codex-link-body .codex-actions button {
+    flex: 1 0 auto;
+    max-width: 100%;
+  }
+}

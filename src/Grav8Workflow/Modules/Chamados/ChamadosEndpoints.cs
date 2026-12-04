@@ -83,8 +83,8 @@ public static class ChamadosEndpoints
                 where c.Id == id
                 select new
                 {
-                    c.Id, c.Numero, c.Titulo, c.Descricao, c.Status, c.Prioridade,
-                    c.CriadoEm, c.AtualizadoEm, Area = area.Nome, CriadoPor = criador.Nome,
+                    c.Id, c.Numero, c.Titulo, c.Descricao, c.DescricaoHtml, c.Status, c.Prioridade,
+                    c.CriadoEm, c.AtualizadoEm, c.AreaTrabalhoId, Area = area.Nome, CriadoPor = criador.Nome,
                     Responsavel = responsavel == null ? null : responsavel.Nome,
                     TotalAnexos = db.AnexosChamados.Count(a => a.ChamadoId == c.Id && a.Estado == Grav8Workflow.Modules.Anexos.EstadoAnexo.Disponivel),
                     PodeAnexar = criaveis.Any(a => a.Id == c.AreaTrabalhoId)
@@ -136,48 +136,17 @@ public static class ChamadosEndpoints
     }
 
     private static async Task<IResult> Criar(NovoChamado request, ClaimsPrincipal user, WorkflowDbContext db,
-        AcessoAreas acesso, CancellationToken token)
+        CriacaoChamados criacao, CancellationToken token)
     {
         try
         {
-            var errors = new Dictionary<string, string[]>();
-            if (string.IsNullOrWhiteSpace(request.Titulo) || request.Titulo.Trim().Length > 200)
-                errors["titulo"] = ["Informe um título de até 200 caracteres."];
-            if (string.IsNullOrWhiteSpace(request.Descricao) || request.Descricao.Trim().Length > 10000)
-                errors["descricao"] = ["Informe uma descrição de até 10.000 caracteres."];
-            if (!Enum.IsDefined(request.Prioridade)) errors["prioridade"] = ["Prioridade inválida."];
+            var errors = CriacaoChamados.Validar(request);
             if (errors.Count > 0) return Results.ValidationProblem(errors);
-
-            var usuarioId = Usuario(user);
-            // A transação mantém a verificação de acesso, chamado e histórico consistentes.
-            await using var transaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, token);
-            if (!await acesso.Criaveis(usuarioId).AnyAsync(a => a.Id == request.AreaTrabalhoId, token))
-                return Results.Forbid();
-            if (request.ResponsavelId is { } responsavelId && !await acesso.ResponsavelValido(request.AreaTrabalhoId, responsavelId, token))
-                return Results.ValidationProblem(new Dictionary<string, string[]> { ["responsavelId"] = ["Selecione um responsável ativo desta área."] });
-            var chamado = new Chamado
-            {
-                AreaTrabalhoId = request.AreaTrabalhoId,
-                Titulo = request.Titulo!.Trim(),
-                Descricao = request.Descricao!.Trim(),
-                Prioridade = request.Prioridade,
-                ResponsavelId = request.ResponsavelId,
-                CriadoPorId = usuarioId
-            };
-            db.Chamados.Add(chamado);
-            await db.SaveChangesAsync(token);
-            db.HistoricoChamados.Add(new()
-            {
-                ChamadoId = chamado.Id,
-                UsuarioId = usuarioId,
-                Tipo = TipoEventoChamado.Criacao,
-                Detalhes = "Chamado criado.",
-                StatusNovo = chamado.Status
-            });
-            await db.SaveChangesAsync(token);
-            await transaction.CommitAsync(token);
+            var chamado = await criacao.Criar(request, Usuario(user), token);
             return Results.Json(new { chamado.Id, chamado.Numero }, statusCode: 201);
         }
+        catch (UnauthorizedAccessException) { return Results.Forbid(); }
+        catch (ArgumentException e) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["responsavelId"] = [e.Message] }); }
         catch (Exception) when (token.IsCancellationRequested)
         {
             return Results.StatusCode(499);

@@ -1,3 +1,4 @@
+import { CriarCardChamado } from "./CriarCardChamado";
 import { useEffect, useRef, useState } from "react";
 import { request } from "./api";
 import { DetalhesChamado } from "./DetalhesChamado";
@@ -106,16 +107,19 @@ export function Chamados() {
             />
           </div>
         </div>
-        <button
-          ref={newButton}
-          className="primary-button"
-          onClick={() => {
-            setMessage("");
-            setNovo(true);
-          }}
-        >
-          <span aria-hidden="true">＋</span> Novo chamado
-        </button>
+        <div className="toolbar-actions">
+          <button
+            ref={newButton}
+            className="primary-button"
+            onClick={() => {
+              setMessage("");
+              setNovo(true);
+            }}
+          >
+            <span aria-hidden="true">＋</span> Novo chamado
+          </button>
+          <CriarCardChamado />
+        </div>
       </div>
       {message && (
         <p className="success-message" role="status">
@@ -378,67 +382,77 @@ function NovoChamado({
               </p>
             )}
             <fieldset disabled={sending || salvo !== null}>
-              <label htmlFor="titulo">Título</label>
-              <input
-                id="titulo"
-                name="titulo"
-                required
-                maxLength={200}
-                autoFocus
-              />
-              <label htmlFor="descricao">Descrição</label>
-              <textarea
-                id="descricao"
-                name="descricao"
-                required
-                maxLength={10000}
-                rows={5}
-              />
+              <label htmlFor="titulo">
+                Título
+                <input
+                  id="titulo"
+                  name="titulo"
+                  required
+                  maxLength={200}
+                  autoFocus
+                />
+              </label>
+              <label htmlFor="descricao">
+                Descrição
+                <textarea
+                  id="descricao"
+                  name="descricao"
+                  required
+                  maxLength={10000}
+                  rows={5}
+                />
+              </label>
               <div className="form-columns">
                 <div>
-                  <label htmlFor="area">Área de trabalho</label>
-                  <select
-                    id="area"
-                    required
-                    value={area}
-                    onChange={(event) => {
-                      setArea(event.target.value);
-                      setResponsavel("");
-                    }}
-                  >
-                    {opcoes.areas.map((item) => (
+                  <label htmlFor="area">
+                    Área de trabalho
+                    <select
+                      id="area"
+                      required
+                      value={area}
+                      onChange={(event) => {
+                        setArea(event.target.value);
+                        setResponsavel("");
+                      }}
+                    >
+                      {opcoes.areas.map((item) => (
+                        <option key={item.id} value={item.id}>
+                          {item.nome}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+                <div>
+                  <label htmlFor="prioridade">
+                    Prioridade
+                    <select id="prioridade" name="prioridade" defaultValue="2">
+                      {prioridades.slice(1).map((nome, index) => (
+                        <option key={nome} value={index + 1}>
+                          {nome}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+              </div>
+              <label htmlFor="responsavel">
+                Responsável (opcional)
+                <select
+                  id="responsavel"
+                  value={responsavel}
+                  onChange={(event) => setResponsavel(event.target.value)}
+                >
+                  <option value="">Não atribuído</option>
+                  {opcoes.responsaveis
+                    .filter((item) => item.areaTrabalhoId === area)
+                    .map((item) => (
                       <option key={item.id} value={item.id}>
                         {item.nome}
                       </option>
                     ))}
-                  </select>
-                </div>
-                <div>
-                  <label htmlFor="prioridade">Prioridade</label>
-                  <select id="prioridade" name="prioridade" defaultValue="2">
-                    {prioridades.slice(1).map((nome, index) => (
-                      <option key={nome} value={index + 1}>
-                        {nome}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-              <label htmlFor="responsavel">Responsável (opcional)</label>
-              <select
-                id="responsavel"
-                value={responsavel}
-                onChange={(event) => setResponsavel(event.target.value)}
-              >
-                <option value="">Não atribuído</option>
-                {opcoes.responsaveis
-                  .filter((item) => item.areaTrabalhoId === area)
-                  .map((item) => (
-                    <option key={item.id} value={item.id}>
-                      {item.nome}
-                    </option>
-                  ))}
-              </select>
+                </select>
+              </label>
             </fieldset>
             <SeletorAnexos
               envios={envios}

@@ -74,3 +74,13 @@ Executável de verificação contra SQL Server real, sem dependências de testes
 As migrations IdentityUsuariosESessoes e InicializarIdentidadeLegada preservam Usuarios e suas FKs. Acrescentam Perfis, UsuariosPerfis, UsuariosClaims, PerfisClaims, UsuariosLogins, UsuariosTokens, SessoesUsuarios e DesafiosEmail. O cadastro legado recebe login técnico, sem senha inventada e sem e-mail marcado como verificado.
 
 Sessões são verificadas no SQL a cada requisição junto com o security stamp. Códigos têm hash salgado do Identity, prazo de cinco minutos, cinco tentativas e consumo serializado por bloqueio SQL. A confirmação de e-mail usa adicionalmente token protegido do Identity. Limpeza horária remove sessões e desafios expirados há mais de um dia. A administração usa transação Serializable e sp_getapplock para preservar o último administrador em operações concorrentes. Consulte [Identidade](IDENTIDADE.md).
+
+## Quadros Kanban
+
+Quadros, ListasQuadros, Cards, ResponsaveisCards, ChecklistsCards, ItensChecklist, ComentariosCards e HistoricoCards implementam a organização do trabalho. Cards têm FK composta para lista/quadro, vínculo opcional com chamado da mesma área validado no módulo, rowversion e datas SQL date. Cada quadro possui sua rowversion e lock transacional para ordenar com segurança.
+
+AnexosChamados agora exige exatamente um proprietário ChamadoId/CardId, com índices idempotentes filtrados por proprietário. Dados anteriores permanecem ligados ao chamado; não há cópia ou remoção de arquivos na migração. Chamados ganhou DescricaoHtml opcional sanitizada, mantendo Descricao como texto pesquisável. Todas as FKs preservam dependências sem exclusão em cascata. Nomes das três migrations e decisões de propriedade/concorrência em [KANBAN.md](KANBAN.md).
+
+## Ícones e fotos de usuários
+
+Migration FotosUsuariosEIconesListas acrescenta Icone nvarchar(24) opcional nas listas e FotosUsuarios com PK/FK UsuarioId sem cascata, versão GUID e metadados do arquivo privado (chave única, MIME, tamanhos e compressão). CHECK restringe tamanho original a 2 MB e tamanho armazenado menor/igual ao original. Ausência de foto é ausência do registro; usuários/listas existentes não precisam de preenchimento ou conversão. A foto tem concorrência própria e não altera rowversion/security stamp do usuário.
